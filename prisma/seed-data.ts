@@ -98,6 +98,7 @@ type AttrSpec = {
   required?: boolean;
   filterable?: boolean;
   searchable?: boolean;
+  showInCompare?: boolean;
   options?: { value: string; labelEn: string; labelAr: string; dependsOn?: { attr: string; value: string } }[];
   rules?: Record<string, number>;
   displayOrder?: number;
@@ -108,6 +109,7 @@ type CatSpec = {
   nameAr: string;
   nameEn: string;
   displayOrder: number;
+  supportsCompare?: boolean;
   children?: CatSpec[];
   attrs?: AttrSpec[];
 };
@@ -150,15 +152,15 @@ const CAR_MODELS = [
 
 export const CATEGORY_SPEC: CatSpec[] = [
   {
-    slug: 'vehicles', nameAr: 'مركبات', nameEn: 'Vehicles', displayOrder: 1,
+    slug: 'vehicles', nameAr: 'مركبات', nameEn: 'Vehicles', displayOrder: 1, supportsCompare: true,
     children: [
       {
         slug: 'cars', nameAr: 'سيارات', nameEn: 'Cars', displayOrder: 1,
         attrs: [
-          { key: 'make', labelAr: 'الماركة', labelEn: 'Make', type: 'SINGLE_SELECT', required: true, filterable: true, searchable: true, options: CAR_MAKES, displayOrder: 1 },
-          { key: 'model', labelAr: 'الموديل', labelEn: 'Model', type: 'SINGLE_SELECT', required: true, filterable: true, options: CAR_MODELS, displayOrder: 2 },
-          { key: 'year', labelAr: 'سنة الصنع', labelEn: 'Year', type: 'NUMBER', required: true, filterable: true, rules: { min: 1970, max: 2026 }, displayOrder: 3 },
-          { key: 'mileage', labelAr: 'المسافة المقطوعة (كم)', labelEn: 'Mileage (km)', type: 'NUMBER', rules: { min: 0 }, displayOrder: 4 },
+          { key: 'make', labelAr: 'الماركة', labelEn: 'Make', type: 'SINGLE_SELECT', required: true, filterable: true, searchable: true, showInCompare: true, options: CAR_MAKES, displayOrder: 1 },
+          { key: 'model', labelAr: 'الموديل', labelEn: 'Model', type: 'SINGLE_SELECT', required: true, filterable: true, showInCompare: true, options: CAR_MODELS, displayOrder: 2 },
+          { key: 'year', labelAr: 'سنة الصنع', labelEn: 'Year', type: 'NUMBER', required: true, filterable: true, showInCompare: true, rules: { min: 1970, max: 2026 }, displayOrder: 3 },
+          { key: 'mileage', labelAr: 'المسافة المقطوعة (كم)', labelEn: 'Mileage (km)', type: 'NUMBER', showInCompare: true, rules: { min: 0 }, displayOrder: 4 },
           { key: 'condition', labelAr: 'الحالة', labelEn: 'Condition', type: 'SINGLE_SELECT', required: true, options: CONDITION_OPTS, displayOrder: 5 },
           { key: 'fuel_type', labelAr: 'نوع الوقود', labelEn: 'Fuel Type', type: 'SINGLE_SELECT', options: [{ value: 'petrol', labelEn: 'Petrol', labelAr: 'بنزين' }, { value: 'diesel', labelEn: 'Diesel', labelAr: 'ديزل' }, { value: 'hybrid', labelEn: 'Hybrid', labelAr: 'هجين' }], displayOrder: 6 },
           { key: 'transmission', labelAr: 'ناقل الحركة', labelEn: 'Transmission', type: 'SINGLE_SELECT', options: [{ value: 'automatic', labelEn: 'Automatic', labelAr: 'أوتوماتيك' }, { value: 'manual', labelEn: 'Manual', labelAr: 'يدوي' }], displayOrder: 7 },
@@ -184,14 +186,14 @@ export const CATEGORY_SPEC: CatSpec[] = [
     ],
   },
   {
-    slug: 'real-estate', nameAr: 'عقارات', nameEn: 'Real Estate', displayOrder: 2,
+    slug: 'real-estate', nameAr: 'عقارات', nameEn: 'Real Estate', displayOrder: 2, supportsCompare: true,
     children: [
       {
         slug: 'apartments', nameAr: 'شقق', nameEn: 'Apartments', displayOrder: 1,
         attrs: [
-          { key: 'rooms', labelAr: 'عدد الغرف', labelEn: 'Rooms', type: 'NUMBER', required: true, filterable: true, rules: { min: 1, max: 20 }, displayOrder: 1 },
-          { key: 'bathrooms', labelAr: 'عدد الحمامات', labelEn: 'Bathrooms', type: 'NUMBER', rules: { min: 1 }, displayOrder: 2 },
-          { key: 'area_sqm', labelAr: 'المساحة (م²)', labelEn: 'Area (sqm)', type: 'NUMBER', rules: { min: 10 }, displayOrder: 3 },
+          { key: 'rooms', labelAr: 'عدد الغرف', labelEn: 'Rooms', type: 'NUMBER', required: true, filterable: true, showInCompare: true, rules: { min: 1, max: 20 }, displayOrder: 1 },
+          { key: 'bathrooms', labelAr: 'عدد الحمامات', labelEn: 'Bathrooms', type: 'NUMBER', showInCompare: true, rules: { min: 1 }, displayOrder: 2 },
+          { key: 'area_sqm', labelAr: 'المساحة (م²)', labelEn: 'Area (sqm)', type: 'NUMBER', showInCompare: true, rules: { min: 10 }, displayOrder: 3 },
           { key: 'floor', labelAr: 'الطابق', labelEn: 'Floor', type: 'NUMBER', rules: { min: 0 }, displayOrder: 4 },
           { key: 'furnished', labelAr: 'مفروش', labelEn: 'Furnished', type: 'BOOLEAN', displayOrder: 5 },
         ],
@@ -199,20 +201,20 @@ export const CATEGORY_SPEC: CatSpec[] = [
       {
         slug: 'land', nameAr: 'أراضي', nameEn: 'Land', displayOrder: 2,
         attrs: [
-          { key: 'area_sqm', labelAr: 'المساحة (م²)', labelEn: 'Area (sqm)', type: 'NUMBER', required: true, rules: { min: 1 }, displayOrder: 1 },
+          { key: 'area_sqm', labelAr: 'المساحة (م²)', labelEn: 'Area (sqm)', type: 'NUMBER', required: true, showInCompare: true, rules: { min: 1 }, displayOrder: 1 },
           { key: 'land_type', labelAr: 'نوع الأرض', labelEn: 'Land Type', type: 'SINGLE_SELECT', options: [{ value: 'residential', labelEn: 'Residential', labelAr: 'سكني' }, { value: 'commercial', labelEn: 'Commercial', labelAr: 'تجاري' }, { value: 'agricultural', labelEn: 'Agricultural', labelAr: 'زراعي' }], displayOrder: 2 },
         ],
       },
     ],
   },
   {
-    slug: 'electronics', nameAr: 'إلكترونيات', nameEn: 'Electronics', displayOrder: 3,
+    slug: 'electronics', nameAr: 'إلكترونيات', nameEn: 'Electronics', displayOrder: 3, supportsCompare: true,
     children: [
       {
         slug: 'phones', nameAr: 'هواتف', nameEn: 'Phones', displayOrder: 1,
         attrs: [
-          { key: 'brand', labelAr: 'الماركة', labelEn: 'Brand', type: 'SINGLE_SELECT', required: true, filterable: true, options: [{ value: 'samsung', labelEn: 'Samsung', labelAr: 'سامسونج' }, { value: 'apple', labelEn: 'Apple', labelAr: 'آبل' }, { value: 'huawei', labelEn: 'Huawei', labelAr: 'هواوي' }, { value: 'xiaomi', labelEn: 'Xiaomi', labelAr: 'شاومي' }, { value: 'other', labelEn: 'Other', labelAr: 'أخرى' }], displayOrder: 1 },
-          { key: 'storage_gb', labelAr: 'التخزين (GB)', labelEn: 'Storage (GB)', type: 'NUMBER', rules: { min: 1 }, displayOrder: 2 },
+          { key: 'brand', labelAr: 'الماركة', labelEn: 'Brand', type: 'SINGLE_SELECT', required: true, filterable: true, showInCompare: true, options: [{ value: 'samsung', labelEn: 'Samsung', labelAr: 'سامسونج' }, { value: 'apple', labelEn: 'Apple', labelAr: 'آبل' }, { value: 'huawei', labelEn: 'Huawei', labelAr: 'هواوي' }, { value: 'xiaomi', labelEn: 'Xiaomi', labelAr: 'شاومي' }, { value: 'other', labelEn: 'Other', labelAr: 'أخرى' }], displayOrder: 1 },
+          { key: 'storage_gb', labelAr: 'التخزين (GB)', labelEn: 'Storage (GB)', type: 'NUMBER', showInCompare: true, rules: { min: 1 }, displayOrder: 2 },
           { key: 'condition', labelAr: 'الحالة', labelEn: 'Condition', type: 'SINGLE_SELECT', required: true, options: CONDITION_OPTS, displayOrder: 3 },
         ],
       },

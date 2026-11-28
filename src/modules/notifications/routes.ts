@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { defineRoute } from '../../shared/route';
 import { db } from '../../shared/db';
 import { E } from '../../shared/errors';
-import { decodeCursor, paginate } from '../../shared/pagination';
+import { decodeCursor, encodeCursor } from '../../shared/pagination';
 
 export const notificationsRouter = Router();
 
@@ -26,13 +26,17 @@ defineRoute({
       take: query.limit + 1,
     });
 
-    const items = notifications.slice(0, query.limit).map((n) => {
+    const hasMore = notifications.length > query.limit;
+    const slice = hasMore ? notifications.slice(0, query.limit) : notifications;
+
+    const data = slice.map((n) => {
       const title = (n.title as Record<string, string>)[lang] ?? (n.title as Record<string, string>).ar ?? '';
       const body = (n.body as Record<string, string>)[lang] ?? (n.body as Record<string, string>).ar ?? '';
       return { id: n.id, type: n.type, title, body, data: n.data, readAt: n.readAt, createdAt: n.createdAt };
     });
 
-    return paginate(items, query.limit, offset);
+    const nextCursor = hasMore ? encodeCursor({ o: offset + query.limit }) : null;
+    return { data, nextCursor, hasMore };
   },
 });
 

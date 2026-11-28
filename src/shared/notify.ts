@@ -81,8 +81,9 @@ export async function notify(
     const category = TYPE_CATEGORY[type] ?? 'account';
     const catPrefs = prefs[category] ?? {};
 
-    // Default: push=true, email=false except account email=true
-    const pushEnabled = catPrefs.push !== undefined ? catPrefs.push : true;
+    // Default: push=true for messages/offers/saved_searches; push=false for listings (owner notifs); email=false except account
+    const pushDefault = ['messages', 'offers', 'saved_searches'].includes(category);
+    const pushEnabled = catPrefs.push !== undefined ? catPrefs.push : pushDefault;
     const emailEnabled = catPrefs.email !== undefined ? catPrefs.email : (category === 'account');
 
     if (pushEnabled) {

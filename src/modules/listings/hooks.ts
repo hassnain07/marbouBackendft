@@ -26,7 +26,7 @@ export async function onListingActivated(listingId: string): Promise<void> {
 }
 
 async function _matchSavedSearches(listing: { id: string; ownerId: string; title: string; categoryId: string }): Promise<void> {
-  // Get ancestor category ids
+  // Get ancestor category ids (including self)
   const ancestorIds = new Set<string>();
   let curId: string | null = listing.categoryId;
   while (curId) {
@@ -34,26 +34,44 @@ async function _matchSavedSearches(listing: { id: string; ownerId: string; title
     const found: { parentId: string | null } | null = await db.category.findUnique({ where: { id: curId }, select: { parentId: true } });
     curId = found?.parentId ?? null;
   }
-  const searches = await db.savedSearch.findMany({
-    where: { frequency: 'INSTANT' },
-  });
+  const ancestorArr = Array.from(ancestorIds);
 
-  for (const ss of searches) {
-    if (ss.userId === listing.ownerId) continue; // never notify owner about own listing
-    const query = ss.query as Record<string, unknown>;
-    if (query.categoryId && !ancestorIds.has(query.categoryId as string)) continue;
+  // Pre-filter in SQL: only INSTANT searches whose categoryId is in the ancestor set OR has no categoryId
+  let skip = 0;
+  const batchSize = 200;
+  for (;;) {
+    const searches = await db.savedSearch.findMany({
+      where: {
+        frequency: 'INSTANT',
+        OR: [
+          { query: { path: ['categoryId'], equals: null } },
+          ...ancestorArr.map((id) => ({ query: { path: ['categoryId'], equals: id } })),
+        ],
+      } as never,
+      skip,
+      take: batchSize,
+    });
+    if (searches.length === 0) break;
 
-    // Run a lightweight check: just verify the listing matches the saved search
-    const { searchListings } = await import('../search/service');
-    try {
-      const result = await searchListings({ ...(query as Record<string, unknown>), onlyListingId: listing.id } as never, ss.userId);
-      if (result.items.length > 0) {
-        await notify(ss.userId, 'saved_search_match',
-          { name: ss.name, title: listing.title },
-          { dedupeKey: `ss:${ss.id}:${listing.id}`, data: { savedSearchId: ss.id, listingId: listing.id } },
-        );
-      }
-    } catch { /* ignore search errors */ }
+    for (const ss of searches) {
+      if (ss.userId === listing.ownerId) continue;
+      const query = ss.query as Record<string, unknown>;
+      if (query.categoryId && !ancestorIds.has(query.categoryId as string)) continue;
+
+      const { searchListings } = await import('../search/service');
+      try {
+        const result = await searchListings({ ...(query as Record<string, unknown>), onlyListingId: listing.id } as never, ss.userId);
+        if (result.items.length > 0) {
+          await notify(ss.userId, 'saved_search_match',
+            { name: ss.name, title: listing.title },
+            { dedupeKey: `ss:${ss.id}:${listing.id}`, data: { savedSearchId: ss.id, listingId: listing.id } },
+          );
+        }
+      } catch { /* ignore search errors */ }
+    }
+
+    if (searches.length < batchSize) break;
+    skip += batchSize;
   }
 }
 
@@ -102,13 +120,18 @@ export async function onListingStatusChanged(listingId: string, oldStatus: strin
       }
     }
 
-    // Notify owner on hidden/suspended/restored
+    // Notify owner on hidden/suspended/restored (NOT for publish transitions)
     const ownerNotifyStatuses = ['HIDDEN', 'AUTO_HIDDEN', 'SUSPENDED', 'ACTIVE'];
     if (ownerNotifyStatuses.includes(newStatus) && newStatus !== oldStatus) {
-      await notify(listing.ownerId, 'listing_status',
-        { title: listing.title, reason: newStatus },
-        { dedupeKey: `ls:${listingId}:${newStatus}`, data: { listingId, status: newStatus } },
-      );
+      // Do NOT send listing_status when transitioning to ACTIVE from DRAFT or PENDING_REVIEW
+      if (newStatus === 'ACTIVE' && (oldStatus === 'DRAFT' || oldStatus === 'PENDING_REVIEW')) {
+        // listing_published is sent by onListingActivated instead
+      } else {
+        await notify(listing.ownerId, 'listing_status',
+          { title: listing.title, reason: newStatus },
+          { dedupeKey: `ls:${listingId}:${newStatus}`, data: { listingId, status: newStatus } },
+        );
+      }
     }
   } catch (e) {
     console.error('[hooks] onListingStatusChanged error:', e);

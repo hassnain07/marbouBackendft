@@ -1,0 +1,5525 @@
+{
+  "info": {
+    "name": "MARBOU - Slice 3 (Search, Favorites, Chat, Notifications)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_postman_id": "dfbcf8b0-34e5-4dc3-84a4-b9b6d5a4f31c"
+  },
+  "item": [
+    {
+      "name": "07 Search",
+      "item": [
+        {
+          "name": "[Setup] new run id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const rid = Date.now().toString();",
+                  "pm.environment.set(\"s3RunId\", rid);",
+                  "pm.environment.set(\"s3SellerEmail\", \"s3seller.\" + rid + \"@test.com\");",
+                  "pm.environment.set(\"s3BuyerEmail\", \"s3buyer.\" + rid + \"@test.com\");",
+                  "pm.environment.set(\"s3StrangerEmail\", \"s3stranger.\" + rid + \"@test.com\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] register seller",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3SellerEmail}}\",\n  \"password\": \"Password1!\",\n  \"fullName\": \"S3 Seller\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] fetch REGISTER OTP ({{s3SellerEmail}})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{devUrl}}/last-otp?email={{s3SellerEmail}}&purpose=REGISTER"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"6-digit code\", () => pm.expect(pm.response.json().code).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"otp\", pm.response.json().code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] verify seller OTP",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/otp/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3SellerEmail}}\",\n  \"code\": \"{{otp}}\",\n  \"purpose\": \"REGISTER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.environment.set(\"s3SellerToken\", _j.accessToken);",
+                  "pm.environment.set(\"s3SellerId\", _j.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] register buyer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3BuyerEmail}}\",\n  \"password\": \"Password1!\",\n  \"fullName\": \"S3 Buyer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] fetch REGISTER OTP ({{s3BuyerEmail}})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{devUrl}}/last-otp?email={{s3BuyerEmail}}&purpose=REGISTER"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"6-digit code\", () => pm.expect(pm.response.json().code).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"otp\", pm.response.json().code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] verify buyer OTP",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/otp/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3BuyerEmail}}\",\n  \"code\": \"{{otp}}\",\n  \"purpose\": \"REGISTER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.environment.set(\"s3BuyerToken\", _j.accessToken);",
+                  "pm.environment.set(\"s3BuyerId\", _j.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] seller adds phone",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/phone",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+249912345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] admin login",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/admin/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.environment.set(\"s3Mfa\", pm.response.json().mfaToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] admin verify-2fa (000000)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/admin/auth/verify-2fa",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mfaToken\": \"{{s3Mfa}}\",\n  \"code\": \"000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.environment.set(\"s3AdminToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] limits.listingsPerHour = 100",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.listingsPerHour",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] limits.activeListingsIndividual = 100",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.activeListingsIndividual",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] category: vehicles root (supportsCompare)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"s3-vehicles-{{s3RunId}}\",\n  \"nameEn\": \"S3 Vehicles\",\n  \"nameAr\": \"\\u0645\\u0631\\u0643\\u0628\\u0627\\u062a\",\n  \"supportsCompare\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _c = _j.category || _j;",
+                  "pm.environment.set(\"s3RootId\", _c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] category: cars (child)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"s3-cars-{{s3RunId}}\",\n  \"parentId\": \"{{s3RootId}}\",\n  \"nameEn\": \"S3 Cars\",\n  \"nameAr\": \"\\u0633\\u064a\\u0627\\u0631\\u0627\\u062a\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _c = _j.category || _j;",
+                  "pm.environment.set(\"s3CatId\", _c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] category: electronics root (no compare)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"s3-electronics-{{s3RunId}}\",\n  \"nameEn\": \"S3 Electronics\",\n  \"nameAr\": \"\\u0625\\u0644\\u0643\\u062a\\u0631\\u0648\\u0646\\u064a\\u0627\\u062a\",\n  \"supportsCompare\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _c = _j.category || _j;",
+                  "pm.environment.set(\"s3ElecRootId\", _c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] category: phones (child)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slug\": \"s3-phones-{{s3RunId}}\",\n  \"parentId\": \"{{s3ElecRootId}}\",\n  \"nameEn\": \"S3 Phones\",\n  \"nameAr\": \"\\u0647\\u0648\\u0627\\u062a\\u0641\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _c = _j.category || _j;",
+                  "pm.environment.set(\"s3PhonesId\", _c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] attribute: make (filterable select)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories/{{s3CatId}}/attributes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attributeKey\": \"make\",\n  \"labelEn\": \"Make\",\n  \"labelAr\": \"\\u0627\\u0644\\u0645\\u0627\\u0631\\u0643\\u0629\",\n  \"dataType\": \"SINGLE_SELECT\",\n  \"isRequired\": true,\n  \"isFilterable\": true,\n  \"showInCompare\": true,\n  \"optionsList\": [\n    {\n      \"value\": \"toyota\",\n      \"labelEn\": \"Toyota\",\n      \"labelAr\": \"toyota\"\n    },\n    {\n      \"value\": \"hyundai\",\n      \"labelEn\": \"Hyundai\",\n      \"labelAr\": \"hyundai\"\n    },\n    {\n      \"value\": \"kia\",\n      \"labelEn\": \"Kia\",\n      \"labelAr\": \"kia\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] attribute: year (filterable number)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories/{{s3CatId}}/attributes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attributeKey\": \"year\",\n  \"labelEn\": \"Year\",\n  \"labelAr\": \"\\u0627\\u0644\\u0633\\u0646\\u0629\",\n  \"dataType\": \"NUMBER\",\n  \"isRequired\": true,\n  \"isFilterable\": true,\n  \"showInCompare\": true,\n  \"validationRules\": {\n    \"min\": 1980,\n    \"max\": 2030\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] attribute: dutyPaid (filterable boolean)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/categories/{{s3CatId}}/attributes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attributeKey\": \"dutyPaid\",\n  \"labelEn\": \"Duty paid\",\n  \"labelAr\": \"\\u062c\\u0645\\u0627\\u0631\\u0643\",\n  \"dataType\": \"BOOLEAN\",\n  \"isFilterable\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing A: Toyota 2015, 5000 USD, duty paid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Toyota Corolla s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Toyota Corolla s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 5000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.5,\n  \"lng\": 32.5,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"toyota\",\n    \"year\": 2015,\n    \"dutyPaid\": true\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListA\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing B: Hyundai 2019, 7000 USD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Hyundai Elantra s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Hyundai Elantra s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 7000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.505,\n  \"lng\": 32.505,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"hyundai\",\n    \"year\": 2019,\n    \"dutyPaid\": false\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListB\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing C: Kia 2010, 3000 USD (12 km away)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Kia Rio s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Kia Rio s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 3000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.58,\n  \"lng\": 32.58,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"kia\",\n    \"year\": 2010\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListC\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing E: Toyota 2016, 6000 USD, APPROX location",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Toyota Camry approx s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Toyota Camry approx s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 6000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.987654,\n  \"lng\": 32.123456,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": true,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"toyota\",\n    \"year\": 2016\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\",\n  \"approxRadiusM\": 500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListE\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing D: phone near the centre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3PhonesId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Samsung phone s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Samsung phone s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 800,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.51,\n  \"lng\": 32.51,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {},\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListD\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] listing F: second phone, far away",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3PhonesId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Nokia phone s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Nokia phone s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 300,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 16.5,\n  \"lng\": 33.5,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {},\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.test(\"id\", () => pm.expect(_l.id).to.be.ok);",
+                  "pm.environment.set(\"s3ListF\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /search text: finds all six, safe item shape, public cache",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const _j = pm.response.json(); const got = _ids(_j);",
+                  "pm.test(\"all six found\", () => [\"s3ListA\",\"s3ListB\",\"s3ListC\",\"s3ListD\",\"s3ListE\",\"s3ListF\"].forEach(k => pm.expect(got).to.include(pm.environment.get(k))));",
+                  "pm.test(\"shape {items,nextCursor,hasMore}\", () => { pm.expect(_j).to.have.property(\"items\"); pm.expect(_j).to.have.property(\"hasMore\"); pm.expect(_j).to.have.property(\"nextCursor\"); });",
+                  "pm.test(\"readableId + seller card\", () => { pm.expect(_j.items[0].readableId).to.match(/^MARBOU-\\d{5,}$/); pm.expect(_j.items[0].seller.id).to.be.ok; });",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"verifiedPhone\", \"email\", \"lat\", \"lng\", \"ownershipDocKey\", \"vehicleVin\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));",
+                  "pm.test(\"no phone digits in payload\", () => pm.expect(pm.response.text()).to.not.include(\"912345678\"));",
+                  "pm.test(\"approx listing: exact point not leaked\", () => { const s = pm.response.text(); pm.expect(s).to.not.include(\"15.987654\"); pm.expect(s).to.not.include(\"32.123456\"); });",
+                  "pm.test(\"anonymous responses may be cached publicly\", () => pm.expect(String(pm.response.headers.get(\"Cache-Control\"))).to.include(\"public\"));",
+                  "pm.test(\"isFavorite absent for guests\", () => pm.expect(_j.items[0].isFavorite).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "search by root category includes child listings; electronics root returns only phones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3RootId}}&limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const got = _ids(pm.response.json());",
+                  "pm.test(\"cars found via root\", () => [\"s3ListA\",\"s3ListB\",\"s3ListC\",\"s3ListE\"].forEach(k => pm.expect(got).to.include(pm.environment.get(k))));",
+                  "pm.test(\"no phones under vehicles\", () => { pm.expect(got).to.not.include(pm.environment.get(\"s3ListD\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "search electronics root",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3ElecRootId}}&limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const got = _ids(pm.response.json()).sort();",
+                  "pm.test(\"only the two phones\", () => pm.expect(got).to.eql([pm.environment.get(\"s3ListD\"), pm.environment.get(\"s3ListF\")].sort()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "filter make=toyota",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&filters={%22make%22%3A%22toyota%22}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const got = _ids(pm.response.json()).sort();",
+                  "pm.test(\"only toyotas (A and E)\", () => pm.expect(got).to.eql([pm.environment.get(\"s3ListA\"), pm.environment.get(\"s3ListE\")].sort()));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "filter year 2014..2021",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&filters={%22year%22%3A{%22min%22%3A2014%2C%22max%22%3A2021}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const got = _ids(pm.response.json());",
+                  "pm.test(\"A,B,E in; C (2010) out\", () => { [\"s3ListA\",\"s3ListB\",\"s3ListE\"].forEach(k => pm.expect(got).to.include(pm.environment.get(k))); pm.expect(got).to.not.include(pm.environment.get(\"s3ListC\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "filter dutyPaid=true",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&filters={%22dutyPaid%22%3Atrue}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "pm.test(\"only A\", () => pm.expect(_ids(pm.response.json())).to.eql([pm.environment.get(\"s3ListA\")]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "unknown / bad filters never crash and unknown keys are ignored",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&filters={%22nonsense%22%3A%22x%22}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "pm.test(\"all four cars returned\", () => pm.expect(_ids(pm.response.json()).length).to.equal(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] malformed filters JSON is not a 5xx",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&filters={not%20json"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"not a server error\", () => pm.expect(pm.response.code).to.be.below(500));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "sort price_asc",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&sort=price_asc"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const p = pm.response.json().items.map(i => Number(i.price)); pm.test(\"ascending\", () => pm.expect(p).to.eql([...p].sort((a, b) => a - b)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "sort price_desc",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&categoryId={{s3CatId}}&sort=price_desc"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const p = pm.response.json().items.map(i => Number(i.price)); pm.test(\"descending\", () => pm.expect(p).to.eql([...p].sort((a, b) => b - a)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pagination page 1 (limit 2)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&limit=2"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.test(\"2 items, hasMore, cursor\", () => { pm.expect(_j.items.length).to.equal(2); pm.expect(_j.hasMore).to.equal(true); pm.expect(_j.nextCursor).to.be.ok; });",
+                  "pm.environment.set(\"s3P1\", JSON.stringify(_j.items.map(i => i.id)));",
+                  "pm.environment.set(\"s3Cur\", _j.nextCursor);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pagination page 2",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&limit=2&cursor={{s3Cur}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const p1 = JSON.parse(pm.environment.get(\"s3P1\")); const p2 = _j.items.map(i => i.id);",
+                  "pm.test(\"no duplicates vs page 1\", () => p2.forEach(id => pm.expect(p1).to.not.include(id)));",
+                  "pm.environment.set(\"s3P2\", JSON.stringify(p2));",
+                  "pm.environment.set(\"s3Cur\", _j.nextCursor);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pagination page 3 (last)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&limit=2&cursor={{s3Cur}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const seen = [...JSON.parse(pm.environment.get(\"s3P1\")), ...JSON.parse(pm.environment.get(\"s3P2\")), ..._j.items.map(i => i.id)];",
+                  "pm.test(\"all six exactly once\", () => { pm.expect(seen.length).to.equal(6); pm.expect(new Set(seen).size).to.equal(6); });",
+                  "pm.test(\"hasMore false\", () => pm.expect(_j.hasMore).to.equal(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "geo: radius 10 km is a circle, nearest first, distanceKm",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&lat=15.5&lng=32.5&radiusKm=10&sort=distance"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const _j = pm.response.json(); const got = _ids(_j);",
+                  "pm.test(\"A, B, D inside\", () => [\"s3ListA\",\"s3ListB\",\"s3ListD\"].forEach(k => pm.expect(got).to.include(pm.environment.get(k))));",
+                  "pm.test(\"C (12 km, inside the bbox corner) and far listings excluded\", () => [\"s3ListC\",\"s3ListE\",\"s3ListF\"].forEach(k => pm.expect(got).to.not.include(pm.environment.get(k))));",
+                  "const d = _j.items.map(i => i.distanceKm); pm.test(\"distanceKm ascending numbers\", () => { pm.expect(d[0]).to.be.a(\"number\"); pm.expect(d).to.eql([...d].sort((a, b) => a - b)); });",
+                  "pm.test(\"geo responses are not publicly cacheable\", () => pm.expect(String(pm.response.headers.get(\"Cache-Control\") || \"\")).to.not.include(\"public\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] sort=distance without coordinates -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&sort=distance"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] unknown listing type -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?type=NOPE"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] limit 51 -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?limit=51"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] categoryId not a uuid -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search?categoryId=abc"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /search/suggest",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search/suggest?q=s3srch"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json()); pm.test(\"at most 5\", () => pm.expect(a.length).to.be.at.most(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] suggest without q -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/search/suggest"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /home",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/home"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.test(\"banners placeholder, categories, recent, popular\", () => { pm.expect(_j.banners).to.be.an(\"array\"); pm.expect(_j.categories).to.be.ok; pm.expect(_j.recent).to.be.an(\"array\"); pm.expect(_j.popular).to.be.an(\"array\"); });",
+                  "pm.test(\"no nearby without coordinates\", () => pm.expect(_j.nearby).to.be.undefined);",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"email\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /home with coordinates includes nearby",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/home?lat=15.5&lng=32.5"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"nearby contains listing A\", () => pm.expect((pm.response.json().nearby || []).map(x => x.id)).to.include(pm.environment.get(\"s3ListA\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /nearby",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/nearby?lat=15.5&lng=32.5&radiusKm=5"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "pm.test(\"A is nearby\", () => pm.expect(_ids(pm.response.json())).to.include(pm.environment.get(\"s3ListA\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] nearby with only lat -> 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/nearby?lat=15.5"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /recommendations (guest)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/recommendations"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"items array\", () => pm.expect(pm.response.json().items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /compare A,B (matrix)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/compare?ids={{s3ListA}},{{s3ListB}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.test(\"2 columns\", () => pm.expect(_j.columns.length).to.equal(2));",
+                  "const make = _j.rows.find(x => x.key === \"make\"); pm.test(\"make row aligned\", () => { pm.expect(make).to.be.ok; pm.expect(make.values).to.eql([\"toyota\", \"hyundai\"]); });",
+                  "pm.test(\"year row present\", () => pm.expect(_j.rows.map(x => x.key)).to.include(\"year\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] compare with one id -> COMPARE_COUNT",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/compare?ids={{s3ListA}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = COMPARE_COUNT\", () => pm.expect(pm.response.json().error.code).to.equal(\"COMPARE_COUNT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] compare car + phone -> COMPARE_MISMATCH",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/compare?ids={{s3ListA}},{{s3ListD}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = COMPARE_MISMATCH\", () => pm.expect(pm.response.json().error.code).to.equal(\"COMPARE_MISMATCH\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] compare two phones -> COMPARE_NOT_SUPPORTED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/compare?ids={{s3ListD}},{{s3ListF}}"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = COMPARE_NOT_SUPPORTED\", () => pm.expect(pm.response.json().error.code).to.equal(\"COMPARE_NOT_SUPPORTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /listings/:id/similar (never contains itself)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/similar"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _ids = (b) => (b.items || []).map(x => x.id);",
+                  "const got = _ids(pm.response.json());",
+                  "pm.test(\"includes E (+20%)\", () => pm.expect(got).to.include(pm.environment.get(\"s3ListE\")));",
+                  "pm.test(\"excludes itself\", () => pm.expect(got).to.not.include(pm.environment.get(\"s3ListA\")));",
+                  "pm.test(\"excludes B (+40%) and C (-40%)\", () => { pm.expect(got).to.not.include(pm.environment.get(\"s3ListB\")); pm.expect(got).to.not.include(pm.environment.get(\"s3ListC\")); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /listings/:id/price-insight (not enough comparables)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/price-insight"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"available:false below the minimum\", () => pm.expect(pm.response.json().available).to.equal(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "08 Favorites and Saved searches",
+      "item": [
+        {
+          "name": "POST favorite on s3ListA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST favorite again (idempotent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /me/favorites: listed exactly once with priceAtSave",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/favorites"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json()).filter(x => x.id === pm.environment.get(\"s3ListA\"));",
+                  "pm.test(\"exactly one entry\", () => pm.expect(a.length).to.equal(1));",
+                  "pm.test(\"priceAtSave stored\", () => pm.expect(Number(a[0].priceAtSave)).to.equal(5000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "search as buyer: isFavorite true for A, false for B",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/search?q=s3srch{{s3RunId}}&limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const it = pm.response.json().items; const by = id => it.find(x => x.id === pm.environment.get(id));",
+                  "pm.test(\"A is a favorite\", () => pm.expect(by(\"s3ListA\").isFavorite).to.equal(true));",
+                  "pm.test(\"B is not\", () => pm.expect(by(\"s3ListB\").isFavorite).to.equal(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller lowers the price of A",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 4500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer gets a price_drop notification",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(function () {}, 1200);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"price_drop present\", () => pm.expect(_arr(pm.response.json()).map(n => n.type)).to.include(\"price_drop\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller raises the price (no new price_drop)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 6000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "still exactly one price_drop",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(function () {}, 900);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"one price_drop\", () => pm.expect(_arr(pm.response.json()).filter(n => n.type === \"price_drop\").length).to.equal(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] seller creates a DRAFT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Draft only s3srch{{s3RunId}}\",\n  \"description\": \"Detailed description for Draft only s3srch{{s3RunId}}: well kept, one owner, papers ready, viewing possible in Khartoum this week.\",\n  \"price\": 4000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.5,\n  \"lng\": 32.5,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"toyota\",\n    \"year\": 2014\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"DRAFT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.environment.set(\"s3DraftId\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] favoriting a DRAFT -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3DraftId}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] favorite without token -> 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE favorite A",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/204\", () => pm.expect([200,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE favorite A again (idempotent)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListA}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/204\", () => pm.expect([200,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST favorite on s3ListB",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListB}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST favorite on s3ListC",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListC}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST favorite on s3ListE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListE}}/favorite"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller archives C (becomes unavailable)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings/{{s3ListC}}/archive"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "favorites page 1 (limit 2) has a cursor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/favorites?limit=2"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const _j = pm.response.json();",
+                  "pm.test(\"2 items\", () => pm.expect(_arr(_j).length).to.equal(2));",
+                  "pm.test(\"nextCursor present (real pagination)\", () => pm.expect(_j.nextCursor).to.be.ok);",
+                  "pm.environment.set(\"s3FavCur\", _j.nextCursor);",
+                  "pm.environment.set(\"s3FavP1\", JSON.stringify(_arr(_j).map(x => x.id)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "favorites page 2 has the rest, no duplicates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/favorites?limit=2&cursor={{s3FavCur}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json()); const p1 = JSON.parse(pm.environment.get(\"s3FavP1\"));",
+                  "pm.test(\"1 remaining\", () => pm.expect(a.length).to.equal(1));",
+                  "pm.test(\"no overlap\", () => a.forEach(x => pm.expect(p1).to.not.include(x.id)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "archived favorite shows as an unavailable stub",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/favorites?limit=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const c = _arr(pm.response.json()).find(x => x.id === pm.environment.get(\"s3ListC\"));",
+                  "pm.test(\"stub without details\", () => { pm.expect(c).to.be.ok; pm.expect(c.unavailable).to.equal(true); pm.expect(c.title).to.be.undefined; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /saved-searches (INSTANT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"S3 match\",\n  \"query\": {\n    \"q\": \"s3match{{s3RunId}}\",\n    \"categoryId\": \"{{s3CatId}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); pm.test(\"id\", () => pm.expect(_j.id).to.be.ok);",
+                  "pm.environment.set(\"s3SavedId\", _j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /saved-searches lists it",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"listed\", () => pm.expect(_arr(pm.response.json()).map(x => x.id)).to.include(pm.environment.get(\"s3SavedId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller publishes a matching listing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/listings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{s3CatId}}\",\n  \"listingType\": \"SALE\",\n  \"title\": \"Toyota Hilux s3match{{s3RunId}} new arrival\",\n  \"description\": \"Brand new arrival s3match{{s3RunId}} with full options, one owner, ready for inspection this week in Khartoum.\",\n  \"price\": 9000,\n  \"currency\": \"USD\",\n  \"isNegotiable\": true,\n  \"lat\": 15.5,\n  \"lng\": 32.5,\n  \"locationName\": \"Omdurman\",\n  \"isApproxLocation\": false,\n  \"contactOptions\": {\n    \"call\": true,\n    \"whatsapp\": true,\n    \"chat\": true\n  },\n  \"dynamicAttributes\": {\n    \"make\": \"toyota\",\n    \"year\": 2017\n  },\n  \"isCustomOther\": false,\n  \"mediaIds\": [],\n  \"status\": \"PUBLISH\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _l = _j.listing || _j;",
+                  "pm.environment.set(\"s3MatchId\", _l.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer receives saved_search_match once",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(function () {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const m = _arr(pm.response.json()).filter(n => n.type === \"saved_search_match\");",
+                  "pm.test(\"one match notification\", () => pm.expect(m.length).to.equal(1));",
+                  "pm.test(\"points at the new listing\", () => pm.expect(JSON.stringify(m[0].data)).to.include(pm.environment.get(\"s3MatchId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller gets no match for own listing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"no saved_search_match\", () => pm.expect(_arr(pm.response.json()).map(n => n.type)).to.not.include(\"saved_search_match\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH saved search (rename + DAILY)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches/{{s3SavedId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Renamed\",\n  \"frequency\": \"DAILY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] another user cannot patch it -> 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches/{{s3SavedId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"hijack\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] another user cannot delete it -> 404",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches/{{s3SavedId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] invalid query (type NOPE, limit 999) -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"bad\",\n  \"query\": {\n    \"type\": \"NOPE\",\n    \"limit\": 999\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] saved searches need a token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/saved-searches"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE saved search",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/saved-searches/{{s3SavedId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/204\", () => pm.expect([200,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "09 Chat and Offers",
+      "item": [
+        {
+          "name": "[Setup] register stranger",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3StrangerEmail}}\",\n  \"password\": \"Password1!\",\n  \"fullName\": \"S3 Stranger\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] fetch REGISTER OTP ({{s3StrangerEmail}})",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{devUrl}}/last-otp?email={{s3StrangerEmail}}&purpose=REGISTER"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"6-digit code\", () => pm.expect(pm.response.json().code).to.match(/^\\d{6}$/));",
+                  "pm.environment.set(\"otp\", pm.response.json().code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] verify stranger OTP",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/otp/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{s3StrangerEmail}}\",\n  \"code\": \"{{otp}}\",\n  \"purpose\": \"REGISTER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json();",
+                  "pm.environment.set(\"s3StrangerToken\", _j.accessToken);",
+                  "pm.environment.set(\"s3StrangerId\", _j.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /threads (buyer, with first message) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListA}}\",\n  \"message\": \"Is it still available?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _t = _j.thread || _j;",
+                  "pm.test(\"thread id\", () => pm.expect(_t.id).to.be.ok);",
+                  "pm.environment.set(\"s3ThreadId\", _t.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /threads again -> 200 with the same id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _t = _j.thread || _j;",
+                  "pm.test(\"same thread\", () => pm.expect(_t.id).to.equal(pm.environment.get(\"s3ThreadId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] seller cannot message own listing -> CANNOT_MESSAGE_SELF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = CANNOT_MESSAGE_SELF\", () => pm.expect(pm.response.json().error.code).to.equal(\"CANNOT_MESSAGE_SELF\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] DRAFT listing -> LISTING_UNAVAILABLE",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3DraftId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = LISTING_UNAVAILABLE\", () => pm.expect(pm.response.json().error.code).to.equal(\"LISTING_UNAVAILABLE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] threads need a token -> 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller inbox: unread, last message, counterpart, listing state",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const t = _arr(pm.response.json()).find(x => x.id === pm.environment.get(\"s3ThreadId\"));",
+                  "pm.test(\"thread listed\", () => pm.expect(t).to.be.ok);",
+                  "pm.test(\"unreadCount >= 1\", () => pm.expect(t.unreadCount).to.be.at.least(1));",
+                  "pm.test(\"lastMessage + counterpart\", () => { pm.expect(t.lastMessage.body).to.equal(\"Is it still available?\"); pm.expect(t.counterpart.id).to.equal(pm.environment.get(\"s3BuyerId\")); });",
+                  "pm.test(\"listing summary with state\", () => pm.expect(t.listing.state).to.equal(\"ACTIVE\"));",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"email\", \"lat\", \"lng\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller unread-count",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"count >= 1\", () => pm.expect(pm.response.json().count).to.be.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer sends a message (idempotency key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Hello, what is the final price?\",\n  \"idempotencyKey\": \"s3k1-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); pm.test(\"body\", () => pm.expect(_j.body).to.equal(\"Hello, what is the final price?\"));",
+                  "pm.environment.set(\"s3Msg1\", _j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "replay the same key -> same message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Hello, what is the final price?\",\n  \"idempotencyKey\": \"s3k1-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.test(\"same id\", () => pm.expect(pm.response.json().id).to.equal(pm.environment.get(\"s3Msg1\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "replay a third time -> same message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Hello, what is the final price?\",\n  \"idempotencyKey\": \"s3k1-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.test(\"same id\", () => pm.expect(pm.response.json().id).to.equal(pm.environment.get(\"s3Msg1\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET messages (seller): one copy, no internal fields",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"sent once\", () => pm.expect(a.filter(m => m.id === pm.environment.get(\"s3Msg1\")).length).to.equal(1));",
+                  "pm.test(\"oldest to newest\", () => pm.expect(a.map(m => new Date(m.sentAt).getTime())).to.eql(a.map(m => new Date(m.sentAt).getTime()).sort((x, y) => x - y)));",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"idempotencyKey\", \"handledByStaffId\", \"phone\", \"email\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));",
+                  "pm.test(\"no phone digits in payload\", () => pm.expect(pm.response.text()).to.not.include(\"912345678\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller marks thread read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/read"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller unread for that thread is now 0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const by = _j.byThread || {};",
+                  "pm.test(\"this thread has no unread\", () => pm.expect(by[pm.environment.get(\"s3ThreadId\")] || 0).to.equal(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller replies",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Yes, 4500 USD is final.\",\n  \"idempotencyKey\": \"s3k2-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.environment.set(\"s3Msg2\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer GET messages ?after=<first message> -> only newer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages?after={{s3Msg1}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"contains the reply\", () => pm.expect(a.map(m => m.id)).to.include(pm.environment.get(\"s3Msg2\")));",
+                  "pm.test(\"does not contain the first message\", () => pm.expect(a.map(m => m.id)).to.not.include(pm.environment.get(\"s3Msg1\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] stranger cannot read the thread -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3StrangerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] stranger cannot read messages -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3StrangerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] stranger cannot send -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3StrangerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"intruder\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] stranger cannot mute / read / offer -> 404",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3StrangerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/mute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"muted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] empty message -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] 2001-character message -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = JSON.parse(pm.request.body.raw); b.body = \"x\".repeat(2001); pm.request.body.raw = JSON.stringify(b);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] IMAGE message without media -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IMAGE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer uploads a photo for chat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/media/images?purpose=listing",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/sample2.jpg"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.environment.set(\"s3ChatMediaId\", pm.response.json().id);",
+                  "pm.environment.set(\"s3ChatMediaUrl\", pm.response.json().url);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "IMAGE message with own media",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IMAGE\",\n  \"attachmentMediaId\": \"{{s3ChatMediaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.test(\"attachmentUrl\", () => pm.expect(pm.response.json().attachmentUrl).to.equal(pm.environment.get(\"s3ChatMediaUrl\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] IMAGE message with someone else's media -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"IMAGE\",\n  \"attachmentMediaId\": \"{{s3ChatMediaId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH mute (buyer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/mute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"muted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH unmute (buyer)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/mute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"muted\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Setup] thread about the APPROX listing E",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListE}}\",\n  \"message\": \"Where exactly is it?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const _j = pm.response.json(); const _t = _j.thread || _j;",
+                  "pm.environment.set(\"s3ThreadE\", _t.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PRIVACY: GET /threads/:id never exposes exact coordinates or internal fields",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadE}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "const s = pm.response.text();",
+                  "pm.test(\"exact coordinates not leaked\", () => { pm.expect(s).to.not.include(\"15.987654\"); pm.expect(s).to.not.include(\"32.123456\"); });",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"verifiedPhone\", \"email\", \"lat\", \"lng\", \"vehicleVin\", \"ownershipDocKey\", \"riskScore\", \"scan\", \"passwordHash\", \"idempotencyKey\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));",
+                  "pm.test(\"no phone digits in payload\", () => pm.expect(pm.response.text()).to.not.include(\"912345678\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PRIVACY: inbox payload is clean too",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"email\", \"lat\", \"lng\", \"riskScore\", \"scan\", \"ownershipDocKey\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));",
+                  "pm.test(\"no phone digits in payload\", () => pm.expect(pm.response.text()).to.not.include(\"912345678\"));",
+                  "pm.test(\"exact coordinates not leaked\", () => pm.expect(pm.response.text()).to.not.include(\"15.987654\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] offer in the wrong currency -> OFFER_CURRENCY_MISMATCH",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/offers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100,\n  \"currency\": \"SDG\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = OFFER_CURRENCY_MISMATCH\", () => pm.expect(pm.response.json().error.code).to.equal(\"OFFER_CURRENCY_MISMATCH\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] amount 0 -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/offers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 0,\n  \"currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] the seller cannot open the bidding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/offers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 4000,\n  \"currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"refused (403/422)\", () => pm.expect([403, 422]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer offers 4000 USD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/offers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 4000,\n  \"currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const o = pm.response.json().offer; pm.test(\"PENDING\", () => pm.expect(o.status).to.equal(\"PENDING\"));",
+                  "pm.environment.set(\"s3Offer1\", o.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] second pending offer -> OFFER_PENDING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/offers",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 4100,\n  \"currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 409\", () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = OFFER_PENDING\", () => pm.expect(pm.response.json().error.code).to.equal(\"OFFER_PENDING\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] the offerer cannot accept their own offer -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers/{{s3Offer1}}/accept"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller counters 4500",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers/{{s3Offer1}}/counter",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 4500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "const o = pm.response.json().offer; pm.test(\"new offer\", () => pm.expect(o.id).to.not.equal(pm.environment.get(\"s3Offer1\")));",
+                  "pm.environment.set(\"s3Offer2\", o.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] answering the countered offer again -> OFFER_NOT_PENDING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers/{{s3Offer1}}/reject"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 409\", () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = OFFER_NOT_PENDING\", () => pm.expect(pm.response.json().error.code).to.equal(\"OFFER_NOT_PENDING\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer accepts the counter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers/{{s3Offer2}}/accept"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.test(\"ACCEPTED\", () => pm.expect(pm.response.json().offer.status).to.equal(\"ACCEPTED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "messages show 2 offers and one agreed-price SYSTEM message",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages?limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"2 OFFER messages\", () => pm.expect(a.filter(m => m.type === \"OFFER\").length).to.equal(2));",
+                  "const sys = a.filter(m => m.type === \"SYSTEM\"); pm.test(\"one SYSTEM message with the agreed price\", () => { pm.expect(sys.length).to.equal(1); pm.expect(sys[0].body).to.include(\"4500\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] double accept of the same offer -> 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/offers/{{s3Offer2}}/accept"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404/409\", () => pm.expect([404,409]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /me/quick-replies",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Hello\",\n  \"body\": \"Hi, how can I help?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.environment.set(\"s3QuickId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /me/quick-replies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"listed\", () => pm.expect(_arr(pm.response.json()).map(x => x.id)).to.include(pm.environment.get(\"s3QuickId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /me/quick-replies/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies/{{s3QuickId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Renamed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] quick reply title over 40 chars -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\",\n  \"body\": \"b\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const b = JSON.parse(pm.request.body.raw); b.title = \"x\".repeat(41); pm.request.body.raw = JSON.stringify(b);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /me/quick-replies/:id",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies/{{s3QuickId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/204\", () => pm.expect([200,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] DELETE again -> 404",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/quick-replies/{{s3QuickId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] limits.messagesPerMinute = 1",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.messagesPerMinute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "replaying an already-delivered message is NOT throttled",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Hello, what is the final price?\",\n  \"idempotencyKey\": \"s3k1-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201\", () => pm.expect([200,201]).to.include(pm.response.code));",
+                  "pm.test(\"same message returned\", () => pm.expect(pm.response.json().id).to.equal(pm.environment.get(\"s3Msg1\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] a NEW message over the limit -> 429 MESSAGE_RATE_LIMIT",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"one more please\",\n  \"idempotencyKey\": \"s3k3-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 429\", () => pm.expect([429]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = MESSAGE_RATE_LIMIT\", () => pm.expect(pm.response.json().error.code).to.equal(\"MESSAGE_RATE_LIMIT\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] restore limits.messagesPerMinute = 20",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.messagesPerMinute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] chat.bannedPhrases = [s3banned]",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/chat.bannedPhrases",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": [\n    \"s3banned\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] banned phrase (case-insensitive) -> MESSAGE_BLOCKED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"this has S3BANNED inside\",\n  \"idempotencyKey\": \"s3k4-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.expect([422]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = MESSAGE_BLOCKED\", () => pm.expect(pm.response.json().error.code).to.equal(\"MESSAGE_BLOCKED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] restore chat.bannedPhrases = []",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/chat.bannedPhrases",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer blocks the seller",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/users/{{s3SellerId}}/block"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/201/204\", () => pm.expect([200,201,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] blocked seller cannot message -> CANNOT_MESSAGE_USER",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"hello?\",\n  \"idempotencyKey\": \"s3k5-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = CANNOT_MESSAGE_USER\", () => pm.expect(pm.response.json().error.code).to.equal(\"CANNOT_MESSAGE_USER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] the blocker cannot message either",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads/{{s3ThreadId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"hello?\",\n  \"idempotencyKey\": \"s3k6-{{s3RunId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = CANNOT_MESSAGE_USER\", () => pm.expect(pm.response.json().error.code).to.equal(\"CANNOT_MESSAGE_USER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] a new thread with the blocked seller is refused",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"{{s3ListB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.expect([403]).to.include(pm.response.code));",
+                  "pm.test(\"error.code = CANNOT_MESSAGE_USER\", () => pm.expect(pm.response.json().error.code).to.equal(\"CANNOT_MESSAGE_USER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "blocker inbox hides the thread",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/threads"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"thread hidden\", () => pm.expect(_arr(pm.response.json()).map(t => t.id)).to.not.include(pm.environment.get(\"s3ThreadId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer unblocks the seller",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/users/{{s3SellerId}}/block"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200/204\", () => pm.expect([200,204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": []
+    },
+    {
+      "name": "16 Notifications",
+      "item": [
+        {
+          "name": "GET /notifications (Arabic)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept-Language",
+                "value": "ar",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"ar\" });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"has notifications\", () => pm.expect(a.length).to.be.at.least(2));",
+                  "pm.test(\"newest first\", () => pm.expect(a.map(n => new Date(n.createdAt).getTime())).to.eql(a.map(n => new Date(n.createdAt).getTime()).sort((x, y) => y - x)));",
+                  "pm.test(\"Arabic title\", () => pm.expect(a[0].title).to.match(/[\\u0600-\\u06FF]/));",
+                  "pm.environment.set(\"s3NotifId\", a[0].id);",
+                  "pm.environment.set(\"s3ArTitle\", a[0].title);",
+                  "const _keys = new Set(); const _scan = (v) => { if (Array.isArray(v)) v.forEach(_scan); else if (v && typeof v === \"object\") { Object.keys(v).forEach(k => { _keys.add(k); _scan(v[k]); }); } };",
+                  "_scan(pm.response.json());",
+                  "pm.test(\"no forbidden keys\", () => [\"phone\", \"email\"].forEach(k => pm.expect(_keys.has(k), k).to.equal(false)));",
+                  "pm.test(\"no phone digits in payload\", () => pm.expect(pm.response.text()).to.not.include(\"912345678\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /notifications (English)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"en\" });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"English title\", () => pm.expect(a[0].title).to.match(/[A-Za-z]/));",
+                  "pm.test(\"differs from Arabic\", () => pm.expect(a[0].title).to.not.equal(pm.environment.get(\"s3ArTitle\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /notifications/unread-count",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"count >= 1\", () => pm.expect(pm.response.json().count).to.be.at.least(1));",
+                  "pm.environment.set(\"s3UnreadBefore\", pm.response.json().count);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] another user cannot mark my notification read -> 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/{{s3NotifId}}/read"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /notifications/:id/read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/{{s3NotifId}}/read"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "unread-count dropped by one",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"one fewer\", () => pm.expect(pm.response.json().count).to.equal(Number(pm.environment.get(\"s3UnreadBefore\")) - 1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /notifications?unread=true excludes read ones",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?unread=true&limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const a = _arr(pm.response.json());",
+                  "pm.test(\"all unread\", () => a.forEach(n => pm.expect(n.readAt).to.not.be.ok));",
+                  "pm.test(\"read one is gone\", () => pm.expect(a.map(n => n.id)).to.not.include(pm.environment.get(\"s3NotifId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pagination: limit 1 returns a cursor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const _j = pm.response.json();",
+                  "pm.test(\"1 item + nextCursor (real pagination)\", () => { pm.expect(_arr(_j).length).to.equal(1); pm.expect(_j.nextCursor).to.be.ok; });",
+                  "pm.environment.set(\"s3NCur\", _j.nextCursor);",
+                  "pm.environment.set(\"s3NFirst\", _arr(_j)[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "pagination: page 2 differs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=1&cursor={{s3NCur}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "pm.test(\"different notification\", () => pm.expect(_arr(pm.response.json())[0].id).to.not.equal(pm.environment.get(\"s3NFirst\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /notifications/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/read-all"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "unread-count is 0",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications/unread-count"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"zero\", () => pm.expect(pm.response.json().count).to.equal(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "seller feed has the expected event types",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3SellerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const t = _arr(pm.response.json()).map(n => n.type);",
+                  "pm.test(\"listing_published\", () => pm.expect(t).to.include(\"listing_published\"));",
+                  "pm.test(\"new_message\", () => pm.expect(t).to.include(\"new_message\"));",
+                  "pm.test(\"new_offer\", () => pm.expect(t).to.include(\"new_offer\"));",
+                  "pm.test(\"offer_accepted\", () => pm.expect(t).to.include(\"offer_accepted\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "buyer feed has offer + price events",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/notifications?limit=50"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "const _arr = (b) => Array.isArray(b) ? b : (b.data || b.items || []);",
+                  "const t = _arr(pm.response.json()).map(n => n.type);",
+                  "pm.test(\"offer_countered\", () => pm.expect(t).to.include(\"offer_countered\"));",
+                  "pm.test(\"price_drop\", () => pm.expect(t).to.include(\"price_drop\"));",
+                  "pm.test(\"saved_search_match\", () => pm.expect(t).to.include(\"saved_search_match\"));",
+                  "pm.test(\"new_message\", () => pm.expect(t).to.include(\"new_message\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] notifications need a token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/notifications"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.remove(\"Authorization\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /me/notification-preferences",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /me/notification-preferences (messages push off)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messages\": {\n    \"push\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] unknown category -> 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"madeUpCategory\": {\n    \"push\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] non-boolean value -> 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messages\": {\n    \"push\": \"nope\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[NEG] unknown channel -> 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"messages\": {\n    \"sms\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "prefs were not polluted by the invalid requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3BuyerToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/me/notification-preferences"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test(\"no madeUpCategory\", () => pm.expect(pm.response.text()).to.not.include(\"madeUpCategory\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] restore limits.listingsPerHour = 5",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.listingsPerHour",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[Admin] restore limits.activeListingsIndividual = 50",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{s3AdminToken}}",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/settings/limits.activeListingsIndividual",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.request.headers.upsert({ key: \"X-Device-Id\", value: pm.environment.get(\"deviceId\") || \"11111111-1111-4111-8111-111111111111\" });",
+          "pm.request.headers.upsert({ key: \"Accept-Language\", value: \"en\" });",
+          "const isAdmin = pm.request.url.getPath().includes(\"/admin/\");",
+          "const t = pm.environment.get(isAdmin ? \"adminToken\" : \"accessToken\");",
+          "if (t && !pm.request.headers.has(\"Authorization\")) {",
+          "  pm.request.headers.add({ key: \"Authorization\", value: \"Bearer \" + t });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"no 5xx\", () => pm.expect(pm.response.code).to.be.below(500));",
+          "pm.test(\"response time < 2000ms\", () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+          "if (pm.response.code >= 400) {",
+          "  pm.test(\"error envelope\", () => pm.expect(pm.response.json()).to.have.nested.property(\"error.code\"));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api/v1"
+    },
+    {
+      "key": "devUrl",
+      "value": "http://localhost:4000/dev"
+    }
+  ]
+}

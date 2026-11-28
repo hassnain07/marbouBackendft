@@ -20,9 +20,10 @@ export function paginate<T>(
   items: T[],
   limit: number,
   offset: number,
-): { data: T[]; nextCursor: string | null } {
+): { data: T[]; nextCursor: string | null; hasMore: boolean } {
+  // items must be fetched with limit+1 rows so we can detect hasMore
   const hasMore = items.length > limit;
   const data = hasMore ? items.slice(0, limit) : items;
   const nextCursor = hasMore ? encodeCursor({ o: offset + limit }) : null;
-  return { data, nextCursor };
+  return { data, nextCursor, hasMore };
 }

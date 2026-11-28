@@ -6,6 +6,7 @@ import { E } from '../../shared/errors';
 import { settings } from '../../shared/settings';
 import { buildValidator } from '../catalog/validator';
 import { computeQuality } from './quality';
+import { normalizeArabic } from '../../shared/arabic';
 import type { ListingType, ListingStatus } from '@prisma/client';
 
 // ─── Sudan bbox (soft warning only — listings are still accepted) ─────────────
@@ -68,7 +69,7 @@ export function buildSearchText(
     }
   }
   const parts = [title, description, customOtherText ?? '', ...attrParts, catNameAr, catNameEn];
-  return parts.filter(Boolean).join(' ').toLowerCase();
+  return normalizeArabic(parts.filter(Boolean).join(' '));
 }
 
 // ─── assertCanPublish ─────────────────────────────────────────────────────────

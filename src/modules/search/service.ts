@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { db } from '../../shared/db';
 import { settings } from '../../shared/settings';
 import { sha256 } from '../../shared/crypto';
-import { normalizeArabic } from '../../shared/arabic';
+import { normalizeArabic, stemArabic } from '../../shared/arabic';
 import { env } from '../../config/env';
 
 // ─── Category subtree cache ───────────────────────────────────────────────────
@@ -26,17 +26,6 @@ async function getCategorySubtree(categoryId: string): Promise<string[]> {
   }
   subtreeCache.set(categoryId, { ids, loadedAt: Date.now() });
   return ids;
-}
-
-// ─── Haversine distance (km) ──────────────────────────────────────────────────
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.asin(Math.sqrt(a));
 }
 
 export interface SearchParams {
@@ -116,11 +105,11 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
     }
   }
 
-  // Tokenize query
+  // Tokenize query — apply same normalization + stemming as toSearchText
   const tokens: string[] = [];
   if (params.q) {
     const normalized = normalizeArabic(params.q.trim().toLowerCase());
-    tokens.push(...normalized.split(/\s+/).filter(Boolean));
+    tokens.push(...normalized.split(/\s+/).filter(Boolean).map(stemArabic));
   }
 
   // Build WHERE conditions as Prisma fragments
@@ -152,36 +141,86 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
   if (params.minPrice != null || params.maxPrice != null) {
     const filterCurrency = params.currency ?? 'SDG';
     if (filterCurrency === 'SDG' || !fxRate) {
-      if (params.minPrice != null) conditions.push(Prisma.sql`(l.currency = 'SDG' AND l.price >= ${params.minPrice})`);
-      if (params.maxPrice != null) conditions.push(Prisma.sql`(l.currency = 'SDG' AND l.price <= ${params.maxPrice})`);
+      // Same-currency only when no fresh rate or filtering in SDG
+      const parts: Prisma.Sql[] = [Prisma.sql`l.currency = ${filterCurrency}`];
+      if (params.minPrice != null) parts.push(Prisma.sql`l.price >= ${params.minPrice}`);
+      if (params.maxPrice != null) parts.push(Prisma.sql`l.price <= ${params.maxPrice}`);
+      conditions.push(Prisma.sql`(${Prisma.join(parts, ' AND ')})`);
     } else {
-      // USD filter: compare USD listings directly, SDG listings converted
+      // USD filter with fresh rate: USD listings compared directly, SDG listings converted
       const minSdg = params.minPrice != null ? params.minPrice * fxRate : null;
       const maxSdg = params.maxPrice != null ? params.maxPrice * fxRate : null;
-      const parts: Prisma.Sql[] = [];
-      if (params.minPrice != null && minSdg != null) {
-        parts.push(Prisma.sql`(l.currency = 'USD' AND l.price >= ${params.minPrice}) OR (l.currency = 'SDG' AND l.price >= ${minSdg})`);
-      }
-      if (params.maxPrice != null && maxSdg != null) {
-        parts.push(Prisma.sql`(l.currency = 'USD' AND l.price <= ${params.maxPrice}) OR (l.currency = 'SDG' AND l.price <= ${maxSdg})`);
-      }
-      if (parts.length) conditions.push(Prisma.sql`(${Prisma.join(parts, ' AND ')})`);
+      const usdParts: Prisma.Sql[] = [Prisma.sql`l.currency = 'USD'`];
+      const sdgParts: Prisma.Sql[] = [Prisma.sql`l.currency = 'SDG'`];
+      if (params.minPrice != null) usdParts.push(Prisma.sql`l.price >= ${params.minPrice}`);
+      if (params.maxPrice != null) usdParts.push(Prisma.sql`l.price <= ${params.maxPrice}`);
+      if (minSdg != null) sdgParts.push(Prisma.sql`l.price >= ${minSdg}`);
+      if (maxSdg != null) sdgParts.push(Prisma.sql`l.price <= ${maxSdg}`);
+      conditions.push(Prisma.sql`((${Prisma.join(usdParts, ' AND ')}) OR (${Prisma.join(sdgParts, ' AND ')}))`);
     }
   }
 
-  // Geo bbox pre-filter
+  // Geo bbox pre-filter + haversine circle WHERE
   if (params.lat != null && params.lng != null && params.radiusKm != null) {
     const r = params.radiusKm;
     const latDelta = r / 111.32;
     const lngDelta = r / (111.32 * Math.cos((params.lat * Math.PI) / 180));
     conditions.push(Prisma.sql`l."pubLat" BETWEEN ${params.lat - latDelta} AND ${params.lat + latDelta}`);
     conditions.push(Prisma.sql`l."pubLng" BETWEEN ${params.lng - lngDelta} AND ${params.lng + lngDelta}`);
+    // Exact haversine circle filter
+    conditions.push(Prisma.sql`(6371*2*asin(sqrt(power(sin(radians((l."pubLat" - ${params.lat})/2)),2) + cos(radians(${params.lat}))*cos(radians(l."pubLat"))*power(sin(radians((l."pubLng" - ${params.lng})/2)),2)))) <= ${params.radiusKm}`);
   }
 
-  // Text search
+  // Text search — each token must match by ILIKE or trigram similarity
   if (tokens.length > 0) {
     for (const token of tokens) {
-      conditions.push(Prisma.sql`l."searchText" ILIKE ${'%' + token + '%'}`);
+      conditions.push(Prisma.sql`(l."searchText" ILIKE ${'%' + token + '%'} OR l."searchText" % ${token})`);
+    }
+  }
+
+  // Dynamic attribute filters — only filterable keys applied; unknown keys ignored
+  // When no categoryId, look up filterable attrs across all categories
+  if (params.filters && Object.keys(params.filters).length > 0) {
+    const attrWhere = categoryIds
+      ? { categoryId: { in: categoryIds }, isFilterable: true, isArchived: false }
+      : { isFilterable: true, isArchived: false };
+    const filterableAttrs = await db.categoryAttribute.findMany({
+      where: attrWhere,
+      select: { attributeKey: true, dataType: true },
+    });
+    const attrMap = new Map(filterableAttrs.map((a) => [a.attributeKey, a.dataType]));
+
+    for (const [key, value] of Object.entries(params.filters)) {
+      const dataType = attrMap.get(key);
+      if (!dataType) continue; // unknown or non-filterable key — ignore
+
+      // Safe: key comes from DB attribute list, never from raw user input
+      const keyEsc = key.replace(/'/g, "''");
+      const keyRaw = Prisma.raw(`'${keyEsc}'`);
+
+      if (dataType === 'SINGLE_SELECT' || dataType === 'TEXT' || dataType === 'BOOLEAN') {
+        conditions.push(Prisma.sql`l."dynamicAttributes" @> ${JSON.stringify({ [key]: value })}::jsonb`);
+      } else if (dataType === 'MULTI_SELECT' && Array.isArray(value) && value.length > 0) {
+        // any-of: jsonb ?| operator — at least one requested value present in the stored array
+        const vals = (value as string[]).map(String);
+        conditions.push(Prisma.sql`(l."dynamicAttributes"->${keyRaw}) ?| array[${Prisma.join(vals)}]`);
+      } else if ((dataType === 'NUMBER' || dataType === 'RANGE') && typeof value === 'object' && value !== null) {
+        const range = value as { min?: number; max?: number };
+        if (range.min != null) {
+          conditions.push(Prisma.sql`(jsonb_typeof(l."dynamicAttributes"->${keyRaw}) = 'number' AND (l."dynamicAttributes"->>${keyRaw})::numeric >= ${range.min})`);
+        }
+        if (range.max != null) {
+          conditions.push(Prisma.sql`(jsonb_typeof(l."dynamicAttributes"->${keyRaw}) = 'number' AND (l."dynamicAttributes"->>${keyRaw})::numeric <= ${range.max})`);
+        }
+      } else if (dataType === 'DATE' && typeof value === 'object' && value !== null) {
+        const range = value as { from?: string; to?: string };
+        if (range.from) {
+          conditions.push(Prisma.sql`(l."dynamicAttributes"->>${keyRaw}) >= ${range.from}`);
+        }
+        if (range.to) {
+          conditions.push(Prisma.sql`(l."dynamicAttributes"->>${keyRaw}) <= ${range.to}`);
+        }
+      }
     }
   }
 
@@ -208,14 +247,14 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
       )`;
 
   const orderExpr = sort === 'newest'
-    ? Prisma.sql`l."publishedAt" DESC`
+    ? Prisma.sql`l."publishedAt" DESC, l.id`
     : sort === 'price_asc'
-    ? Prisma.sql`l.price ASC NULLS LAST`
+    ? Prisma.sql`l.price ASC NULLS LAST, l.id`
     : sort === 'price_desc'
-    ? Prisma.sql`l.price DESC NULLS LAST`
+    ? Prisma.sql`l.price DESC NULLS LAST, l.id`
     : sort === 'distance' && params.lat != null && params.lng != null
-    ? Prisma.sql`(l."pubLat" - ${params.lat})^2 + (l."pubLng" - ${params.lng})^2 ASC`
-    : Prisma.sql`${relevanceExpr} DESC`;
+    ? Prisma.sql`(6371*2*asin(sqrt(power(sin(radians((l."pubLat" - ${params.lat})/2)),2) + cos(radians(${params.lat}))*cos(radians(l."pubLat"))*power(sin(radians((l."pubLng" - ${params.lng})/2)),2)))) ASC, l.id`
+    : Prisma.sql`${relevanceExpr} DESC, l.id`;
 
   type RawRow = {
     id: string; publicSeq: number; title: string; price: string | null;
@@ -225,7 +264,12 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
     coverUrl: string | null; coverThumb: string | null;
     ownerId: string; ownerName: string; ownerAvatar: string | null;
     ownerBadges: string[]; ownerVerified: boolean;
+    distanceKm: number | null;
   };
+
+  const distanceExpr = (params.lat != null && params.lng != null)
+    ? Prisma.sql`(6371*2*asin(sqrt(power(sin(radians((l."pubLat" - ${params.lat})/2)),2) + cos(radians(${params.lat}))*cos(radians(l."pubLat"))*power(sin(radians((l."pubLng" - ${params.lng})/2)),2)))) AS "distanceKm"`
+    : Prisma.sql`NULL::float AS "distanceKm"`;
 
   const rows = await db.$queryRaw<RawRow[]>`
     SELECT
@@ -236,7 +280,8 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
       (SELECT lm."thumbUrl" FROM "ListingMedia" lm WHERE lm."listingId" = l.id AND lm."isCover" = true LIMIT 1) AS "coverThumb",
       u.id AS "ownerId", u."fullName" AS "ownerName", u."avatarUrl" AS "ownerAvatar",
       u.badges AS "ownerBadges",
-      (u."emailVerifiedAt" IS NOT NULL) AS "ownerVerified"
+      (u."emailVerifiedAt" IS NOT NULL) AS "ownerVerified",
+      ${distanceExpr}
     FROM "Listing" l
     JOIN "User" u ON u.id = l."ownerId"
     WHERE ${whereClause}
@@ -244,19 +289,22 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
     LIMIT ${limit + 1} OFFSET ${offset}
   `;
 
+  // Post-filter removed: haversine circle is now applied in SQL WHERE clause
+  const filteredRows = rows;
+
+  const hasMore = filteredRows.length > limit;
+  const slice = hasMore ? filteredRows.slice(0, limit) : filteredRows;
+
   // Favorite ids for viewer
   let favoriteSet = new Set<string>();
-  if (viewerId && rows.length > 0) {
-    const ids = rows.map((r) => r.id);
+  if (viewerId && slice.length > 0) {
+    const favIds = slice.map((r) => r.id);
     const favs = await db.favorite.findMany({
-      where: { userId: viewerId, listingId: { in: ids } },
+      where: { userId: viewerId, listingId: { in: favIds } },
       select: { listingId: true },
     });
     favoriteSet = new Set(favs.map((f) => f.listingId));
   }
-
-  const hasMore = rows.length > limit;
-  const slice = hasMore ? rows.slice(0, limit) : rows;
 
   const items = slice.map((r) => {
     const item: Record<string, unknown> = {
@@ -269,8 +317,6 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
       cover: r.coverUrl ? { url: r.coverUrl, thumbUrl: r.coverThumb } : null,
       cityId: r.cityId,
       locationName: r.locationName,
-      pubLat: r.pubLat,
-      pubLng: r.pubLng,
       listingType: r.listingType,
       qualityScore: r.qualityScore,
       publishedAt: r.publishedAt,
@@ -282,8 +328,8 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
         verified: r.ownerVerified,
       },
     };
-    if (params.lat != null && params.lng != null && r.pubLat != null && r.pubLng != null) {
-      item.distanceKm = Math.round(haversineKm(params.lat, params.lng, r.pubLat, r.pubLng) * 10) / 10;
+    if (r.distanceKm != null) {
+      item.distanceKm = Math.round(Number(r.distanceKm) * 10) / 10;
     }
     if (viewerId) item.isFavorite = favoriteSet.has(r.id);
     return item;
@@ -302,7 +348,12 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
           userId: viewerId ?? null,
           deviceHash,
           q: params.q ?? '',
-          filters: (params.filters ?? {}) as never,
+          filters: {
+            ...(params.filters ?? {}),
+            categoryId: params.categoryId ?? null,
+            type: params.type ?? null,
+            cityId: params.cityId ?? null,
+          } as never,
           resultCount: items.length,
         },
       });
@@ -324,7 +375,7 @@ export async function suggest(q: string): Promise<unknown[]> {
   const rows = await db.$queryRaw<SugRow[]>`
     SELECT id, title FROM "Listing"
     WHERE status = 'ACTIVE' AND "deletedAt" IS NULL
-      AND similarity("searchText", ${key}) > 0.1
+      AND ("searchText" ILIKE ${'%' + key + '%'} OR similarity("searchText", ${key}) > 0.05)
     ORDER BY similarity("searchText", ${key}) DESC
     LIMIT 5
   `;
@@ -420,6 +471,7 @@ export async function getRecommendations(viewerId?: string, limit = 20) {
     const catIds = new Set<string>();
     for (const log of logs) {
       const f = log.filters as Record<string, unknown>;
+      // SearchLog.filters now always includes categoryId key
       if (f.categoryId) catIds.add(f.categoryId as string);
     }
     const favs = await db.favorite.findMany({
@@ -492,22 +544,29 @@ export async function compareListings(ids: string[], _viewerId?: string) {
 
 // ─── Similar ──────────────────────────────────────────────────────────────────
 export async function getSimilar(listingId: string, viewerId?: string) {
+  const { E } = await import('../../shared/errors');
   const listing = await db.listing.findUnique({ where: { id: listingId } });
-  if (!listing) return { items: [], nextCursor: null, hasMore: false };
+  if (!listing || listing.deletedAt || listing.status !== 'ACTIVE' || (listing.expiresAt && listing.expiresAt < new Date())) {
+    throw E.notFound('LISTING_NOT_FOUND');
+  }
 
   const price = listing.price ? Number(listing.price) : null;
   const minP = price ? price * 0.7 : undefined;
   const maxP = price ? price * 1.3 : undefined;
 
-  return searchListings({
+  // Only apply price filter if we have a price; pass currency so same-currency filter applies
+  const result = await searchListings({
     categoryId: listing.categoryId,
     cityId: listing.cityId ?? undefined,
-    minPrice: minP,
-    maxPrice: maxP,
-    currency: listing.currency,
+    ...(price != null ? { minPrice: minP, maxPrice: maxP, currency: listing.currency } : {}),
     sort: 'relevance',
-    limit: 10,
+    limit: 11, // fetch one extra to exclude self
   }, viewerId);
+
+  // Exclude the listing itself
+  result.items = result.items.filter((item) => (item as Record<string, unknown>).id !== listingId).slice(0, 10);
+  result.hasMore = result.items.length === 10;
+  return result;
 }
 
 // ─── Price insight ────────────────────────────────────────────────────────────
@@ -517,8 +576,12 @@ export async function getPriceInsight(listingId: string) {
   const cached = insightCache.get(listingId);
   if (cached && Date.now() - cached.loadedAt < 600_000) return cached.data;
 
+  const { E } = await import('../../shared/errors');
   const listing = await db.listing.findUnique({ where: { id: listingId } });
-  if (!listing || !listing.price) return { available: false };
+  if (!listing || listing.deletedAt || listing.status !== 'ACTIVE' || (listing.expiresAt && listing.expiresAt < new Date())) {
+    throw E.notFound('LISTING_NOT_FOUND');
+  }
+  if (!listing.price) return { available: false };
 
   const minComparables = await settings.get<number>('insight.minComparables', 8);
   const bandPct = await settings.get<number>('insight.bandPct', 15);

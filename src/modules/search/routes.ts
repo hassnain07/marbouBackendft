@@ -5,6 +5,7 @@ import * as svc from './service';
 import { db } from '../../shared/db';
 import { E } from '../../shared/errors';
 import { decodeCursor, paginate } from '../../shared/pagination';
+import { encodeCursor } from '../../shared/pagination';
 
 export const searchRouter = Router();
 
@@ -40,7 +41,7 @@ defineRoute({
 
     const result = await svc.searchListings(params, user?.id);
 
-    if (!user) {
+    if (!user && params.lat == null && params.lng == null) {
       res.setHeader('Cache-Control', 'public, max-age=15');
     }
     return result;
@@ -127,7 +128,21 @@ defineRoute({
   summary: 'Create saved search', tag: 'Search', auth: 'verified',
   body: z.object({
     name: z.string().min(1).max(60),
-    query: z.record(z.unknown()),
+    query: z.object({
+      q: z.string().optional(),
+      categoryId: z.string().uuid().optional(),
+      type: z.enum(['SALE', 'RENT', 'WANTED', 'SERVICE', 'JOB']).optional(),
+      cityId: z.string().optional(),
+      minPrice: z.coerce.number().optional(),
+      maxPrice: z.coerce.number().optional(),
+      currency: z.enum(['SDG', 'USD']).optional(),
+      lat: z.coerce.number().min(-90).max(90).optional(),
+      lng: z.coerce.number().min(-180).max(180).optional(),
+      radiusKm: z.coerce.number().positive().optional(),
+      sort: z.enum(['relevance', 'newest', 'price_asc', 'price_desc', 'distance']).optional(),
+      limit: z.coerce.number().int().min(1).max(50).optional(),
+      filters: z.record(z.unknown()).optional(),
+    }),
     frequency: z.enum(['INSTANT', 'DAILY']).default('INSTANT'),
   }),
   handler: async ({ body, user }) => {
@@ -179,17 +194,17 @@ defineRoute({
     if (!listing || listing.deletedAt || !['ACTIVE', 'SOLD', 'EXPIRED'].includes(listing.status)) {
       throw E.notFound('LISTING_NOT_FOUND');
     }
-    await db.$transaction(async (tx) => {
-      await tx.favorite.upsert({
-        where: { userId_listingId: { userId: user!.id, listingId: params.id } },
-        create: { userId: user!.id, listingId: params.id, priceAtSave: listing.price },
-        update: {},
-      });
-      await tx.listing.update({
+    // Idempotent + parallel-safe: createMany skipDuplicates, only increment on actual insert
+    const result = await db.favorite.createMany({
+      data: [{ userId: user!.id, listingId: params.id, priceAtSave: listing.price }],
+      skipDuplicates: true,
+    });
+    if (result.count > 0) {
+      await db.listing.update({
         where: { id: params.id },
         data: { favoriteCount: { increment: 1 } },
       });
-    });
+    }
     return { ok: true };
   },
 });
@@ -239,7 +254,10 @@ defineRoute({
       take,
     });
 
-    const items = favs.slice(0, query.limit).map((f) => {
+    const hasMore = favs.length > query.limit;
+    const slice = hasMore ? favs.slice(0, query.limit) : favs;
+
+    const items = slice.map((f) => {
       const l = f.listing;
       if (l.deletedAt || ['HIDDEN', 'AUTO_HIDDEN', 'SUSPENDED', 'ARCHIVED'].includes(l.status)) {
         return { id: l.id, unavailable: true };
@@ -258,6 +276,7 @@ defineRoute({
       };
     });
 
-    return paginate(items, query.limit, offset);
+    const nextCursor = hasMore ? encodeCursor({ o: offset + query.limit }) : null;
+    return { data: items, nextCursor, hasMore };
   },
 });

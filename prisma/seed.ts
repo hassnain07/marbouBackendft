@@ -163,6 +163,7 @@ async function seedCategories() {
           displayOrder: spec.displayOrder,
           parentId: parentId ?? null,
           isActive: true,
+          supportsCompare: spec.supportsCompare ?? false,
         },
       });
       catCount++;
@@ -184,6 +185,7 @@ async function seedCategories() {
             isRequired: attr.required ?? false,
             isFilterable: attr.filterable ?? false,
             isSearchable: attr.searchable ?? false,
+            showInCompare: attr.showInCompare ?? false,
             optionsList: attr.options ? (attr.options as never) : undefined,
             validationRules: attr.rules ? (attr.rules as never) : undefined,
             displayOrder: attr.displayOrder ?? 0,

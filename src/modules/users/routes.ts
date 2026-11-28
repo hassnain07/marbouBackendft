@@ -96,10 +96,16 @@ defineRoute({
 });
 
 // PATCH /me/notification-preferences
+const KNOWN_NOTIF_CATEGORIES = ['messages', 'offers', 'listings', 'saved_searches', 'jobs', 'rentals', 'appointments', 'account', 'marketing'] as const;
+const notifPrefSchema = z.record(
+  z.enum(KNOWN_NOTIF_CATEGORIES),
+  z.object({ push: z.boolean().optional(), email: z.boolean().optional() }).strict(),
+);
+
 defineRoute({
   router: usersRouter, method: 'patch', path: '/me/notification-preferences',
   summary: 'Update notification preferences', tag: 'Users', auth: 'user',
-  body: z.record(z.unknown()),
+  body: notifPrefSchema,
   handler: async ({ body, user }) => svc.updateNotifPrefs(user!.id, body),
 });
 

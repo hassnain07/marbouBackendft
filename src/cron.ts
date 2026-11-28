@@ -73,16 +73,17 @@ export async function runExpiryReminders(): Promise<void> {
 
 export async function runResponseRateJob(): Promise<void> {
   const since = new Date(Date.now() - 30 * 86400000);
+  const olderThan24h = new Date(Date.now() - 86400000);
   const sellers = await db.chatThread.groupBy({
     by: ['sellerId'],
-    where: { createdAt: { gte: since } },
+    where: { createdAt: { gte: since, lte: olderThan24h } },
     _count: { id: true },
   });
 
   for (const row of sellers) {
     const sellerId = row.sellerId;
     const threads = await db.chatThread.findMany({
-      where: { sellerId, createdAt: { gte: since } },
+      where: { sellerId, createdAt: { gte: since, lte: olderThan24h } },
       select: { id: true, createdAt: true },
     });
 
@@ -114,17 +115,29 @@ export async function runResponseRateJob(): Promise<void> {
 }
 
 async function runDailyDigest(): Promise<void> {
-  // DAILY saved-search digest — minimal: find DAILY searches and notify if there are new matches
+  // DAILY saved-search digest — only listings published since lastNotifiedAt
   const searches = await db.savedSearch.findMany({
     where: { frequency: 'DAILY' },
   });
   const { searchListings } = await import('./modules/search/service');
   for (const ss of searches) {
     try {
-      const result = await searchListings(ss.query as never, ss.userId);
-      if (result.items.length > 0) {
+      const since = ss.lastNotifiedAt ?? new Date(0);
+      const query = { ...(ss.query as Record<string, unknown>), publishedAfter: since };
+      // Use raw DB count of new listings matching the query since lastNotifiedAt
+      const newCount = await db.listing.count({
+        where: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          publishedAt: { gt: since },
+          ...((ss.query as Record<string, unknown>).categoryId
+            ? { categoryId: (ss.query as Record<string, unknown>).categoryId as string }
+            : {}),
+        },
+      });
+      if (newCount > 0) {
         await notify(ss.userId, 'saved_search_match',
-          { name: ss.name, title: `${result.items.length} new listing(s)` },
+          { name: ss.name, title: `${newCount} new listing(s)` },
           { dedupeKey: `ssd:${ss.id}:${new Date().toISOString().slice(0, 10)}`, data: { savedSearchId: ss.id } },
         );
         await db.savedSearch.update({ where: { id: ss.id }, data: { lastNotifiedAt: new Date() } });

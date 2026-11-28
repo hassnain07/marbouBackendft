@@ -5,3 +5,4 @@ storage/
 *.log
 coverage/
 .nyc_output/
+.test-results.json

@@ -31,6 +31,22 @@ function recipientId(thread: { buyerId: string; sellerId: string }, senderId: st
   return thread.buyerId === senderId ? thread.sellerId : thread.buyerId;
 }
 
+// ─── Safe DTO mapper — never exposes idempotencyKey, handledByStaffId, etc. ──
+type RawMsg = {
+  id: string; threadId: string; senderId: string; type: string;
+  body: string | null; attachmentUrl: string | null;
+  sentAt: Date; deliveredAt: Date | null; readAt: Date | null;
+  offer?: { id: string; amount: unknown; currency: string; status: string } | null;
+};
+function mapMessage(m: RawMsg) {
+  return {
+    id: m.id, threadId: m.threadId, senderId: m.senderId,
+    type: m.type, body: m.body, attachmentUrl: m.attachmentUrl,
+    sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt,
+    ...(m.offer ? { offer: { id: m.offer.id, amount: m.offer.amount, currency: m.offer.currency, status: m.offer.status } } : {}),
+  };
+}
+
 export async function getOrCreateThread(buyerId: string, listingId: string, firstMessage?: string) {
   const listing = await db.listing.findUnique({
     where: { id: listingId },
@@ -48,20 +64,24 @@ export async function getOrCreateThread(buyerId: string, listingId: string, firs
   });
   if (block) throw E.forbidden('CANNOT_MESSAGE_USER');
 
-  const existing = await db.chatThread.findFirst({
-    where: { listingId, buyerId, sellerId: listing.ownerId },
-  });
-
-  if (existing) {
-    if (firstMessage) await sendMessage(buyerId, existing.id, { type: 'TEXT', body: firstMessage });
-    return { thread: existing, created: false };
+  let thread;
+  let created = false;
+  try {
+    thread = await db.chatThread.create({
+      data: { listingId, buyerId, sellerId: listing.ownerId },
+    });
+    created = true;
+  } catch (err: unknown) {
+    if ((err as { code?: string }).code === 'P2002') {
+      thread = await db.chatThread.findFirst({ where: { listingId, buyerId, sellerId: listing.ownerId } });
+      if (!thread) throw err;
+    } else {
+      throw err;
+    }
   }
 
-  const thread = await db.chatThread.create({
-    data: { listingId, buyerId, sellerId: listing.ownerId },
-  });
   if (firstMessage) await sendMessage(buyerId, thread.id, { type: 'TEXT', body: firstMessage });
-  return { thread, created: true };
+  return { thread, created };
 }
 
 export async function getThreads(userId: string, role?: string, cursor?: string, limit = 20) {
@@ -104,7 +124,8 @@ export async function getThreads(userId: string, role?: string, cursor?: string,
       listingInfo = { id: l.id, readableId: `MARBOU-${String(l.publicSeq).padStart(5, '0')}`, title: l.title, cover: l.media[0]?.url ?? null, price: l.price, currency: l.currency, state };
     }
     return {
-      id: t.id, counterpart, listing: listingInfo,
+      id: t.id, buyerId: t.buyerId, sellerId: t.sellerId,
+      counterpart, listing: listingInfo,
       lastMessage: t.messages[0] ? { body: t.messages[0].body, type: t.messages[0].type, sentAt: t.messages[0].sentAt, senderId: t.messages[0].senderId } : null,
       unreadCount, isMuted, lastMessageAt: t.lastMessageAt, createdAt: t.createdAt,
     };
@@ -120,32 +141,59 @@ export async function getThread(threadId: string, userId: string) {
     include: {
       buyer: { select: { id: true, fullName: true, avatarUrl: true, badges: true } },
       seller: { select: { id: true, fullName: true, avatarUrl: true, badges: true } },
-      listing: { include: { media: { where: { isCover: true }, take: 1 } } },
+      listing: { select: { id: true, publicSeq: true, title: true, price: true, currency: true, status: true, deletedAt: true, media: { where: { isCover: true }, take: 1 } } },
     },
   });
   if (!thread || (thread.buyerId !== userId && thread.sellerId !== userId)) throw E.notFound('THREAD_NOT_FOUND');
-  return thread;
+  const counterpart = thread.buyerId === userId ? thread.seller : thread.buyer;
+  const isMuted = thread.buyerId === userId ? thread.isMutedByBuyer : thread.isMutedBySeller;
+  const l = thread.listing;
+  let listingInfo: unknown = null;
+  if (l) {
+    const state = l.deletedAt ? 'REMOVED' : l.status === 'SOLD' ? 'SOLD' : l.status === 'EXPIRED' ? 'EXPIRED' : l.status === 'ACTIVE' ? 'ACTIVE' : 'REMOVED';
+    listingInfo = { id: l.id, readableId: `MARBOU-${String(l.publicSeq).padStart(5, '0')}`, title: l.title, cover: l.media[0]?.url ?? null, price: l.price, currency: l.currency, state };
+  }
+  return {
+    id: thread.id, buyerId: thread.buyerId, sellerId: thread.sellerId,
+    listing: listingInfo, counterpart,
+    isMuted, lastMessageAt: thread.lastMessageAt, createdAt: thread.createdAt,
+  };
 }
 
 export async function getMessages(threadId: string, userId: string, opts: { after?: string; before?: string; limit?: number } = {}) {
   await assertParticipant(threadId, userId);
   const limit = Math.min(opts.limit ?? 30, 50);
-  const where: Record<string, unknown> = { threadId };
+
   if (opts.after) {
-    const ref = await db.chatMessage.findUnique({ where: { id: opts.after }, select: { sentAt: true } });
-    if (ref) where.sentAt = { gt: ref.sentAt };
+    const ref = await db.chatMessage.findUnique({ where: { id: opts.after }, select: { sentAt: true, id: true } });
+    const messages = await db.chatMessage.findMany({
+      where: { threadId, ...(ref ? { OR: [{ sentAt: { gt: ref.sentAt } }, { sentAt: ref.sentAt, id: { gt: ref.id } }] } : {}) },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      include: { offer: true },
+    });
+    return { data: messages.map(mapMessage) };
   }
+
   if (opts.before) {
-    const ref = await db.chatMessage.findUnique({ where: { id: opts.before }, select: { sentAt: true } });
-    if (ref) where.sentAt = { lt: ref.sentAt };
+    const ref = await db.chatMessage.findUnique({ where: { id: opts.before }, select: { sentAt: true, id: true } });
+    const messages = await db.chatMessage.findMany({
+      where: { threadId, ...(ref ? { OR: [{ sentAt: { lt: ref.sentAt } }, { sentAt: ref.sentAt, id: { lt: ref.id } }] } : {}) },
+      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      include: { offer: true },
+    });
+    return { data: messages.reverse().map(mapMessage) };
   }
+
+  // Default: latest `limit` messages, returned oldest→newest
   const messages = await db.chatMessage.findMany({
-    where: where as never,
-    orderBy: { sentAt: 'asc' },
+    where: { threadId },
+    orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     take: limit,
     include: { offer: true },
   });
-  return { data: messages };
+  return { data: messages.reverse().map(mapMessage) };
 }
 
 export async function getUnreadCount(userId: string) {
@@ -183,6 +231,10 @@ export async function sendMessage(
   threadId: string,
   input: { type: 'TEXT' | 'IMAGE'; body?: string; attachmentMediaId?: string; idempotencyKey?: string },
 ) {
+  // Verify sender email
+  const senderUser = await db.user.findUnique({ where: { id: senderId }, select: { emailVerifiedAt: true } });
+  if (!senderUser?.emailVerifiedAt) throw E.forbidden('EMAIL_NOT_VERIFIED');
+
   const thread = await assertParticipant(threadId, senderId);
   if (thread.closedReason) throw E.rule('LISTING_UNAVAILABLE');
 
@@ -191,6 +243,11 @@ export async function sendMessage(
     where: { OR: [{ blockerId: senderId, blockedId: recip }, { blockerId: recip, blockedId: senderId }] },
   });
   if (block) throw E.forbidden('CANNOT_MESSAGE_USER');
+
+  // Idempotency check BEFORE rate limiting — replays must never be throttled
+  const idempotencyKey = input.idempotencyKey ?? randomUUID();
+  const existingMsg = await db.chatMessage.findFirst({ where: { senderId, idempotencyKey } });
+  if (existingMsg) return mapMessage(existingMsg);
 
   const perMin = await settings.get<number>('limits.messagesPerMinute', 20);
   const perRecipMin = await settings.get<number>('limits.messagesPerMinutePerRecipient', 10);
@@ -222,7 +279,6 @@ export async function sendMessage(
     await db.mediaAsset.update({ where: { id: input.attachmentMediaId }, data: { attachedAt: new Date() } });
   }
 
-  const idempotencyKey = input.idempotencyKey ?? randomUUID();
   const cleanBody = input.body ? cleanText(input.body) : null;
 
   // Spam detection
@@ -246,7 +302,7 @@ export async function sendMessage(
   } catch (err: unknown) {
     if ((err as { code?: string }).code === 'P2002') {
       const existing = await db.chatMessage.findFirst({ where: { senderId, idempotencyKey } });
-      return existing!;
+      return mapMessage(existing!);
     }
     throw err;
   }
@@ -257,8 +313,9 @@ export async function sendMessage(
     db.analyticsEvent.create({ data: { type: 'chat_spam_flag', userId: senderId, props: { threadId, messageId: message.id } as never } }).catch(() => {});
   }
 
-  _emit('message:new', `thread:${threadId}`, message);
-  _emit('message:new', `user:${recip}`, message);
+  const dto = mapMessage(message);
+  _emit('message:new', `thread:${threadId}`, dto);
+  _emit('message:new', `user:${recip}`, dto);
 
   if (_isUserInRoom(recip, threadId)) {
     await db.chatMessage.update({ where: { id: message.id }, data: { deliveredAt: new Date() } });
@@ -275,11 +332,24 @@ export async function sendMessage(
     ).catch(() => {});
   }
 
-  return message;
+  return dto;
 }
 
 export async function makeOffer(senderId: string, threadId: string, amount: number, currency: string) {
+  // Verify sender email
+  const senderUser = await db.user.findUnique({ where: { id: senderId }, select: { emailVerifiedAt: true } });
+  if (!senderUser?.emailVerifiedAt) throw E.forbidden('EMAIL_NOT_VERIFIED');
+
   const thread = await assertParticipant(threadId, senderId);
+
+  // Only the buyer can initiate an offer
+  if (thread.buyerId !== senderId) throw E.forbidden('OFFER_NOT_ALLOWED');
+
+  const recip = recipientId(thread, senderId);
+  const block = await db.blockedUser.findFirst({
+    where: { OR: [{ blockerId: senderId, blockedId: recip }, { blockerId: recip, blockedId: senderId }] },
+  });
+  if (block) throw E.forbidden('CANNOT_MESSAGE_USER');
 
   if (thread.listingId) {
     const listing = await db.listing.findUnique({ where: { id: thread.listingId }, select: { currency: true } });
@@ -299,7 +369,6 @@ export async function makeOffer(senderId: string, threadId: string, amount: numb
 
   _emit('offer:updated', `thread:${threadId}`, { offer });
 
-  const recip = recipientId(thread, senderId);
   const isMuted = thread.buyerId === recip ? thread.isMutedByBuyer : thread.isMutedBySeller;
   if (!isMuted) {
     notify(recip, 'new_offer', { amount, currency }, { dedupeKey: `offer:${offer.id}`, data: { threadId, offerId: offer.id } }).catch(() => {});
@@ -309,20 +378,50 @@ export async function makeOffer(senderId: string, threadId: string, amount: numb
 }
 
 export async function respondOffer(userId: string, offerId: string, action: 'accept' | 'reject' | 'counter', counterAmount?: number) {
+  // Verify email
+  const actorUser = await db.user.findUnique({ where: { id: userId }, select: { emailVerifiedAt: true } });
+  if (!actorUser?.emailVerifiedAt) throw E.forbidden('EMAIL_NOT_VERIFIED');
+
   const offer = await db.offer.findUnique({ where: { id: offerId }, include: { thread: true } });
   if (!offer) throw E.notFound('OFFER_NOT_FOUND');
 
   const thread = offer.thread;
   if (thread.buyerId !== userId && thread.sellerId !== userId) throw E.notFound('OFFER_NOT_FOUND');
   if (offer.offeredById === userId) throw E.notFound('OFFER_NOT_FOUND');
+
+  // Block check
+  const recip = recipientId(thread, userId);
+  const block = await db.blockedUser.findFirst({
+    where: { OR: [{ blockerId: userId, blockedId: recip }, { blockerId: recip, blockedId: userId }] },
+  });
+  if (block) throw E.forbidden('CANNOT_MESSAGE_USER');
+
   if (offer.status !== 'PENDING') throw E.conflict('OFFER_NOT_PENDING');
 
   if (action === 'accept') {
-    await db.offer.update({ where: { id: offerId }, data: { status: 'ACCEPTED' } });
-    const sysMsg = await db.chatMessage.create({
-      data: { threadId: thread.id, senderId: userId, type: 'SYSTEM', body: `Agreed price: ${offer.amount} ${offer.currency}`, idempotencyKey: randomUUID() },
-    });
-    await db.chatThread.update({ where: { id: thread.id }, data: { lastMessageAt: sysMsg.sentAt } });
+    // Atomic: updateMany where {id, status:'PENDING'}, proceed only when count===1
+    // SYSTEM message created in same transaction so two parallel accepts yield exactly one
+    let accepted = false;
+    let sysMsg: { sentAt: Date; id: string } | null = null;
+    try {
+      await db.$transaction(async (tx) => {
+        const updated = await tx.offer.updateMany({
+          where: { id: offerId, status: 'PENDING' },
+          data: { status: 'ACCEPTED' },
+        });
+        if (updated.count !== 1) throw E.conflict('OFFER_NOT_PENDING');
+        sysMsg = await tx.chatMessage.create({
+          data: { threadId: thread.id, senderId: userId, type: 'SYSTEM', body: `Agreed price: ${offer.amount} ${offer.currency}`, idempotencyKey: `accept:${offerId}` },
+        });
+        accepted = true;
+      });
+    } catch (err: unknown) {
+      const e = err as { status?: number; code?: string };
+      if (e.status === 409 || e.code === 'OFFER_NOT_PENDING') throw E.conflict('OFFER_NOT_PENDING');
+      throw err;
+    }
+    if (!accepted || !sysMsg) throw E.conflict('OFFER_NOT_PENDING');
+    await db.chatThread.update({ where: { id: thread.id }, data: { lastMessageAt: (sysMsg as { sentAt: Date }).sentAt } });
     _emit('offer:updated', `thread:${thread.id}`, { offerId, status: 'ACCEPTED' });
     notify(offer.offeredById, 'offer_accepted', { amount: Number(offer.amount), currency: offer.currency }, { dedupeKey: `oa:${offerId}`, data: { threadId: thread.id, offerId } }).catch(() => {});
     return { offer: { id: offerId, status: 'ACCEPTED', amount: offer.amount, currency: offer.currency } };
