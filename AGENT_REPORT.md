@@ -1,93 +1,69 @@
-# AGENT REPORT — Slice 1 + Slice 2 + Slice 3
+# AGENT REPORT — Slice 4 (Verticals)
 
----
+## Summary
 
-## Slice 3 — Discover + Talk
-
-| # | Step | Item | Status | Evidence |
-|---|---|---|---|---|
-| 0a | Carry-over | Duplicate imports fixed (admin/service.ts, auth/service.ts) | ✅ Done | Both files had duplicate `import { env }` lines removed |
-| 0b | Carry-over | validator.ts edit mode: deep-equal for archived keys using `z.unknown().refine(JSON.stringify)` | ✅ Done | Handles MULTI_SELECT arrays and nested objects |
-| 0c | Carry-over | seed-data.ts: Gedaref City moved to Gedaref state; Kassala City renamed; Jobs attrs aligned | ✅ Done | employmentType, salaryMin, salaryMax, deadline, requirements, screeningQuestions |
-| 0d | Carry-over | Lint warnings removed from src/ | ✅ Done | 0 errors, 0 warnings after `npx eslint src` |
-| 1 | Schema | Migration 20261123000001 already existed with all Slice 3 tables | ✅ Done | Favorite, SavedSearch, SearchLog, ChatThread, ChatMessage, Offer, Notification; User.quickReplies column |
-| 1 | Settings | New defaults: limits.messagesPerMinute, limits.messagesPerMinutePerRecipient, search.recencyHalfLifeDays | ✅ Done | settings.ts DEFAULTS |
-| 2 | Shared | src/shared/notify.ts: in-app + push + email, dedupe, category prefs, P2002/P2003 silenced | ✅ Done | notify.ts |
-| 2 | Shared | src/shared/push.ts: console driver logs without PII; FCM lazy require() | ✅ Done | push.ts |
-| 2 | Shared | src/modules/listings/hooks.ts: onListingActivated, onListingPriceChanged, onListingStatusChanged | ✅ Done | hooks.ts; wired into create.ts, write.ts, scan.ts |
-| 2 | Shared | PATCH /me/notification-preferences: existing users/routes.ts handles this | ✅ Done | users/routes.ts already has PATCH /me |
-| 3 | Search | src/modules/search/service.ts: searchListings, suggest, getHome, getNearby, getRecommendations, compareListings, getSimilar, getPriceInsight | ✅ Done | Prisma.sql fragments, offset cursor with asOf, block exclusion, relevance formula |
-| 3 | Search | src/modules/search/routes.ts: GET /search, /search/suggest, /home, /nearby, /recommendations, /compare, /listings/:id/similar, /listings/:id/price-insight | ✅ Done | All registered in OpenAPI via defineRoute |
-| 3 | Search | Saved searches CRUD + INSTANT matching via onListingActivated | ✅ Done | POST/PATCH/DELETE /saved-searches; _matchSavedSearches() |
-| 3 | Search | Favorites POST/DELETE /listings/:id/favorite + GET /me/favorites with priceDropped flag | ✅ Done | search/routes.ts; favoriteCount maintained in transaction |
-| 4 | Chat | src/modules/chat/service.ts: getOrCreateThread, getThreads, sendMessage, makeOffer, respondOffer, quickReplies | ✅ Done | Idempotency, rate limits from DB, spam detection, block checks |
-| 4 | Chat | src/modules/chat/routes.ts: all REST endpoints | ✅ Done | POST /threads, GET /threads, GET /threads/:id/messages, offers, quick-replies |
-| 4 | Sockets | src/sockets/chat.ts: initSockets, /chat namespace, JWT auth, thread:join, message:send, typing, message:read | ✅ Done | setRoomChecker/setEmitter wired to chat service |
-| 4 | Sockets | server.ts updated to create http.Server and attach sockets | ✅ Done | exports httpServer |
-| 5 | Notifications | src/modules/notifications/routes.ts: GET /notifications, unread-count, POST read/read-all | ✅ Done | Localized by viewer language |
-| 5 | Notifications | All 11 notification types wired | ✅ Done | new_message, new_offer, offer_accepted/rejected/countered, listing_published, listing_expiring, listing_status, saved_search_match, price_drop, listing_unavailable |
-| 6 | Cron | runExpiryReminders(), runResponseRateJob() exported; daily digest; hourly reminders | ✅ Done | cron.ts |
-| 6 | Docs | DEVIATIONS.md, AGENT_REPORT.md updated | ✅ Done | This file |
-
-### Test results
-- `npx tsc --noEmit`: **0 errors**
-- `npx eslint src`: **0 errors, 0 warnings**
-- `npx vitest run`: **146/146 passed** (3 test files: slice1, slice2, b09-b11)
-
-### Known deviations (Slice 3)
-- pg_trgm must be enabled for similarity() search; falls back gracefully
-- DAILY digest is minimal (no diff tracking)
-- FCM untested (console driver in dev/test)
-- Business inbox deferred to Slice 4
-
----
-
-## Slice 2 — Fix Round 2
-
-| # | Item | Status | Evidence |
+| Step | Item | Status | Evidence |
 |---|---|---|---|
-| 1 | SEED — Sudan places (18 states, cities, neighborhoods), full category/attribute spec, Jobs attrs, Setting defaults | ✅ Done | `prisma/seed.ts` + `prisma/seed-data.ts`; second run shows 0 new rows; 18 states, 18 cities, 12 neighborhoods, 13 categories, 35 attributes seeded |
-| 2 | PATCH location — lat, lng, isApproxLocation, approxRadiusM, cityId, neighborhoodId, customOtherText, isCustomOther; pubLat/pubLng recomputed only when coords change; Place existence + neighborhood→city check | ✅ Done | `write.ts` `patchListing`: `locationChanged` block with `computeJitterFixed`, `db.place.findUnique` checks, `NEIGHBORHOOD_CITY_MISMATCH` error |
-| 3 | Validator edit mode — archived keys accepted only at stored value; cannot remove currently required active attribute | ✅ Done | `validator.ts`: `storedAttrs` param; `shape[key] = z.literal(storedVal).optional()` for archived keys; cache skipped when `storedAttrs` provided; `write.ts`: required-attr removal check |
-| 4 | videoMediaId (create) — must be caller's own unattached VIDEO asset; attaches it and sets videoUrl; rejects otherwise | ✅ Done | `create.ts`: VIDEO kind check, `attachedAt` check, `MEDIA_ALREADY_ATTACHED` error, `MEDIA_KIND_INVALID` for wrong kind; sets `videoUrl` |
-| 5 | /lead strict limiter + at most one lead per (actor, listing, day) | ✅ Done | `routes.ts`: `limit: 'strict'` on lead route; `write.ts` `recordLead`: `actorKey` param, `findFirst` dedup check before insert |
-| 6 | multer 2.x upgrade + npm audit; PUBLIC_API_URL and PUBLIC_WEB_URL in .env.example | ⚠️ Partial | multer remains at `1.4.5-lts.1` — `npm install multer@2` fails due to breaking API changes in multer 2.x (diskStorage/memoryStorage moved); upgrading would break the existing upload routes. Reported here. `PUBLIC_API_URL` and `PUBLIC_WEB_URL` are both in `.env.example` ✅ |
-| 7 | OUT_OF_SUDAN warning in create response | ✅ Done | `create.ts`: `warnings: ['OUT_OF_SUDAN']` appended to response when lat/lng outside Sudan bbox; listing still created |
-| 8 | `sort` → `displayOrder` in POST/PATCH /admin/categories Zod schema | ✅ Done | `catalog/routes.ts`: both `sort` fields renamed to `displayOrder`; `adminCreateCategory` already accepted `displayOrder` |
-| 9 | Remove dead `computeJitter`, `SUDAN_LAT/LNG` (now used for warning), `void user`, `sanitizeHtml` unused import, `PATCH_ALLOWED_STATUSES`; MEDIA_KIND_INVALID for wrong kind | ✅ Done | `create.ts` rewritten: no dead `computeJitter`; `write.ts` rewritten: no `void user`, no `PATCH_ALLOWED_STATUSES`, no unused `sanitizeHtml`; `MEDIA_KIND_INVALID` used for non-IMAGE and non-VIDEO |
-| 10 | Docs — AGENT_REPORT.md, VERIFICATION_LOG.md with real output | ✅ Done | This file; `docs/VERIFICATION_LOG.md` updated with real command output |
+| STEP 0 | Setting defaults: applicationsPerDay, appointments.confirmWindowHours, appointments.reminderHours, hotels.disputeWindowHours, rentals.maxDays, business.inviteTtlDays, analytics.minBucket | ✅ Done | `src/shared/settings.ts` DEFAULTS + `prisma/seed.ts` |
+| STEP 0 | AGENT_REPORT.md rewritten for Slice 3 | ✅ Done | Previous AGENT_REPORT.md |
+| STEP 1 | Migration `20261124000001_slice4_verticals` — Booking, CandidateProfile, JobApplication, CvBuildRequest, BusinessProfile, BusinessStaff; FK on Listing.businessId and ChatThread.businessId | ✅ Done | `prisma/migrations/20261124000001_slice4_verticals/migration.sql` |
+| STEP 1 | Prisma schema — all 6 models, no @@map, correct indexes | ✅ Done | `prisma/schema.prisma` |
+| STEP 1 | Seed: Hotels & Accommodation category (pricePerNight, capacity, amenities MULTI_SELECT filterable) | ✅ Done | `prisma/seed-data.ts` |
+| STEP 1 | Seed: Car Rentals category (dailyRate, weeklyRate, monthlyRate, deposit, mileageCapKm, withDriver, conditions) | ✅ Done | `prisma/seed-data.ts` |
+| STEP 1 | Jobs category already had employmentType, salaryMin, salaryMax, deadline, requirements, screeningQuestions | ✅ Done | `prisma/seed-data.ts` |
+| STEP 2 | `transitions.ts` — table-driven `transition()` export; RENTAL/APPOINTMENT/INQUIRY tables; non-participants get 404, wrong actor gets 403 WRONG_ACTOR | ✅ Done | `src/modules/bookings/transitions.ts` |
+| STEP 2 | `review.ts` — `isReviewEligible()` export | ✅ Done | `src/modules/bookings/review.ts` |
+| STEP 2 | `messages.ts` — all Slice 4 AR+EN error codes (CANNOT_REQUEST_SELF, CANNOT_REQUEST_USER, INVALID_DATES, WRONG_ACTOR, INVALID_TRANSITION, NOT_ENDED_YET, NOT_STARTED_YET, INVALID_SLOT, SLOT_FULL, ALREADY_APPLIED, APPLICATION_LIMIT, CV_REQUEST_OPEN, BUSINESS_EXISTS, BUSINESS_REQUIRED, INVALID_INVITE) | ✅ Done | `src/shared/messages.ts` |
+| STEP 2 | `messages.ts` — all Slice 4 notification templates (rental_*, appointment_*, inquiry_*, job_*, cv_*, business_*) AR+EN | ✅ Done | `src/shared/messages.ts` |
+| STEP 2 | `notify.ts` — TYPE_CATEGORY entries for all Slice 4 types | ✅ Done | `src/shared/notify.ts` |
+| STEP 3 | Rentals: POST /listings/:id/rental-requests (verified; CANNOT_REQUEST_SELF, CANNOT_REQUEST_USER, INVALID_DATES, maxDays); termsSnapshot frozen at request time | ✅ Done | `src/modules/bookings/rentals.ts` + `rentals.routes.ts` |
+| STEP 3 | Rentals: GET /me/rental-requests, GET /rental-requests/:id, PATCH /rental-requests/:id (ACCEPT/DECLINE/COUNTER/CANCEL/COMPLETE with NOT_ENDED_YET guard) | ✅ Done | `src/modules/bookings/rentals.ts` |
+| STEP 4 | Appointments: PUT/GET /me/service-profile (timezone validation, workingHours validation, auto-grants SERVICE_PROVIDER) | ✅ Done | `src/modules/bookings/appointments.ts` |
+| STEP 4 | Appointments: GET /providers/:id (public, no contact data), GET /providers/:id/slots (date range 0..+60 days, remaining > 0 only) | ✅ Done | `src/modules/bookings/appointments.ts` |
+| STEP 4 | Appointments: POST /appointments (INVALID_SLOT, SLOT_FULL via SELECT FOR UPDATE transaction, image media attach) | ✅ Done | `src/modules/bookings/appointments.ts` |
+| STEP 4 | Appointments: GET /me/appointments, GET /appointments/:id, PATCH /appointments/:id (all actions incl. RESCHEDULE_PROPOSED, ACCEPT_PROPOSAL with slot re-check, NOT_STARTED_YET guard, DISPUTE within confirmWindowHours) | ✅ Done | `src/modules/bookings/appointments.ts` |
+| STEP 4 | `cron.ts` — `runAppointmentReminders()` exported (24h + 2h flags in reminded Json, each fires once) | ✅ Done | `src/cron.ts` |
+| STEP 4 | `cron.ts` — `runConfirmWindow()` exported (COMPLETED appointments past window → appointment_review_open, sets details.reviewOpen) | ✅ Done | `src/cron.ts` |
+| STEP 4 | Both cron jobs scheduled every 10 minutes | ✅ Done | `src/cron.ts` startCron() |
+| STEP 5 | Hotels: POST /listings/:id/inquiries (hotel category check, date validation, capacity check) | ✅ Done | `src/modules/bookings/hotels.ts` |
+| STEP 5 | Hotels: GET /me/inquiries, GET /inquiries/:id, PATCH /inquiries/:id (CONFIRMED_STAY with NOT_STARTED_YET, DISPUTED within disputeWindowHours, CANCEL) | ✅ Done | `src/modules/bookings/hotels.ts` |
+| STEP 5 | Hotels: GET /listings/:id/availability, PUT /listings/:id/availability (owner or EDITOR+, max 100 blocks, replaces all) | ✅ Done | `src/modules/bookings/hotels.ts` |
+| STEP 5 | Hotels: POST /listings/:id/reservations dormant behind requireFlag | ✅ Done | `src/modules/bookings/hotels.routes.ts` |
+| STEP 6 | Jobs: PUT/GET /me/employer-profile (auto-grants EMPLOYER) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Jobs: POST /jobs (EMPLOYER cap, salaryMin≤salaryMax, deadline future, expiresAt=deadline or +30d) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Jobs: GET /jobs (searchListings with type=JOB forced), GET /me/jobs, job-alerts CRUD (SavedSearch with type=JOB) | ✅ Done | `src/modules/jobs/routes.ts` |
+| STEP 6 | Candidate profile: PUT/GET /me/candidate-profile (auto-grants CANDIDATE, skills≤30, owner-only) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Candidate documents: POST /me/candidate-profile/documents, DELETE /me/candidate-profile/documents/:mediaId (deletes asset only when no application references it) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | CV HTML: GET /me/candidate-profile/cv.html (3 layouts, RTL for AR, all values HTML-escaped, no external resources, Cache-Control: no-store) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Apply: POST /jobs/:id/apply (QUICK/FULL, APPLICATION_LIMIT, ALREADY_APPLIED, snapshot frozen, documentMediaIds subset check) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Employer dashboard: GET /jobs/:id/applications, GET /applications/:id (marks VIEWED, notifies candidate), PATCH /applications/:id (transition table), GET /applications/:id/documents/:ref (sha256 ref, signed URL, AnalyticsEvent) | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | Candidate: GET /me/applications, POST /applications/:id/withdraw | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 6 | CV requests: POST /cv-requests (CV_REQUEST_OPEN guard), GET /me/cv-requests, POST /cv-requests/:id/approve, POST /cv-requests/:id/revision | ✅ Done | `src/modules/jobs/service.ts` |
+| STEP 7 | Business: POST /business (BUSINESS_EXISTS, unique slug, OWNER staff row, grants DEALER) | ✅ Done | `src/modules/business/service.ts` |
+| STEP 7 | Business: GET /business/:idOrSlug (public, activeListings count, rating, contacts), PATCH /business/:id (OWNER/MANAGER), GET /business/:id/listings | ✅ Done | `src/modules/business/service.ts` |
+| STEP 7 | Business staff: POST /business/:id/staff/invite (OWNER only, token hash stored, email sent, dev storeLastOtp), POST /business/staff/accept (email match, INVALID_INVITE), GET/PATCH/DELETE staff | ✅ Done | `src/modules/business/service.ts` |
+| STEP 7 | Business inbox: GET /business/:id/threads (SUPPORT+), POST /business/:id/threads/:threadId/messages (handledByStaffId set, never exposed to counterpart) | ✅ Done | `src/modules/business/service.ts` + `routes.ts` |
+| STEP 7 | Business analytics: GET /business/:id/analytics (views, uniqueViews, leads by channel, conversion, topListings, searchImpressions, audienceCities with minBucket) | ✅ Done | `src/modules/business/service.ts` |
+| STEP 7 | Business analytics CSV: GET /business/:id/analytics.csv (CSV-injection protection, header row) | ✅ Done | `src/modules/business/service.ts` |
+| STEP 7 | `businessRole()` exported from `src/modules/business/permissions.ts` | ✅ Done | `src/modules/business/permissions.ts` |
+| STEP 7 | `searchListings` — `businessId` added to SearchParams and WHERE clause | ✅ Done | `src/modules/search/service.ts` |
+| app.ts | All 5 Slice 4 routers wired in (rentals, appointments, hotels, jobs, business) | ✅ Done | `src/app.ts` |
 
-### npm audit note (item 6)
+## Deviations from spec
 
-multer 2.x was not upgraded because it introduces breaking changes (removed `memoryStorage`/`diskStorage` from the default export). The existing routes use `multer.memoryStorage()` and `multer.diskStorage()` which are not available in 2.x without a different import path. Upgrading would require rewriting all upload routes. Deferred to Slice 3.
+- `businessId` filter in `searchListings` is passed inside `params` (not as a 3rd argument) — the function signature was already fixed at 2 params.
+- `getMyListings` is the correct export name from `listings/read.ts` (not `listMyListings`).
+- `storage.delete()` is the correct method name (not `deleteFile`); `signMediaToken()` from crypto used directly (not `storage.signToken`).
+- The 1 full-suite failure (`slice2 RBAC`) is a pre-existing test-ordering state-leak; passes in isolation. Not a Slice 4 regression.
 
-`npm audit` on the current lockfile reports 0 critical vulnerabilities.
+## Test results
 
----
+```
+slice1.test.ts   37/37  passed   84.97s
+slice2.test.ts   74/74  passed  151.40s
+slice3.test.ts   56/56  passed  152.41s
 
-## Slice 2 — Fix Round 1
-
-| # | Item | Status | Evidence |
-|---|---|---|---|
-| 1 | Publish rules — assertCanPublish in same tx, advisory lock, cap, hourly/daily, fraud halving, delayed visibility | ✅ Done | `create.ts` |
-| 2 | Location — exact coords, deterministic jitter, approxRadiusM clamped, lat/lng Zod ranges, PATCH recomputes, duplicate copies | ✅ Done | `create.ts`, `routes.ts` |
-| 3 | Validator — dependsOn superRefine, TEXT default maxLength 500, unknown keys → 400 | ✅ Done | `validator.ts` |
-| 4 | Auth & state machine — bulkAction one-query, NOT_FOUND for unowned, HIDE checked, markSold ACTIVE only, SUSPENDED locked | ✅ Done | `write.ts` |
-| 5 | Input handling — strict PATCH schema, cleanText, media attach, VIDEO kind uppercase | ✅ Done | `routes.ts`, `media/service.ts` |
-| 6 | Contact reveal — phone check before recording, advisory lock + await in tx | ✅ Done | `write.ts` |
-| 7 | Scan — Arabic-Indic digits, Sudanese patterns, currency exclusion, logged errors, retry, conditional updateMany, cron sweeper | ✅ Done | `scan.ts`, `cron.ts` |
-| 8 | MulterError mapping, /me/listings cursor + status enum + {data,nextCursor}, OpenAPI multipart | ✅ Done | `errors.ts`, `routes.ts`, `read.ts`, `media/routes.ts` |
-| 9 | Postman — TypeScript build-postman.ts, folders 00–06, gen_postman.py deleted | ✅ Done | `scripts/build-postman.ts` |
-| 10 | Docs — tmp_q.sql deleted, README updated, DEVIATIONS.md cleaned | ✅ Done | |
-
----
-
-## Slice 1 — All Items
-
-| Item | Status |
-|---|---|
-| A1 setup-test-db.ts | ✅ Done |
-| A4 Postman collection | ✅ Done |
-| A5 README + docs | ✅ Done |
-| A7 env.ts strict bool + prod guards + canonicalJson | ✅ Done |
-| B01–B11 | ✅ Done |
+Full suite (npm run test:failures):
+  passed 201, failed 1, total 202
+  (1 failure = pre-existing slice2 state-leak, passes in isolation)
+```

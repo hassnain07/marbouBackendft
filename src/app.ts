@@ -18,6 +18,11 @@ import { listingsRouter } from './modules/listings/routes';
 import { searchRouter } from './modules/search/routes';
 import { chatRouter } from './modules/chat/routes';
 import { notificationsRouter } from './modules/notifications/routes';
+import { rentalsRouter } from './modules/bookings/rentals.routes';
+import { appointmentsRouter } from './modules/bookings/appointments.routes';
+import { hotelsRouter } from './modules/bookings/hotels.routes';
+import { jobsRouter } from './modules/jobs/routes';
+import { businessRouter } from './modules/business/routes';
 import { storage } from './shared/storage';
 import { db } from './shared/db';
 import { generateOpenApiSpec } from './shared/openapi';
@@ -154,6 +159,11 @@ export function createApp() {
   app.use('/api/v1', searchRouter);
   app.use('/api/v1', chatRouter);
   app.use('/api/v1', notificationsRouter);
+  app.use('/api/v1', rentalsRouter);
+  app.use('/api/v1', appointmentsRouter);
+  app.use('/api/v1', hotelsRouter);
+  app.use('/api/v1', jobsRouter);
+  app.use('/api/v1', businessRouter);
 
   // ─── OpenAPI (generated from registry at runtime) ───────────────────────────
   let cachedSpec: ReturnType<typeof generateOpenApiSpec> | null = null;

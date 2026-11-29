@@ -40,6 +40,21 @@ File 03 (Fast-Track Simplification) overrides 01 and 02 where they conflict.
 | No server-side video poster extraction — `videoPosterUrl` set by client via `posterMediaId` | File 03 §1 cut #10: client compresses and extracts poster |
 | Geo autocomplete deferred — `/geo/autocomplete` not implemented | Slice 3+; trigram search sufficient at launch |
 
+## Slice 4 — Verticals
+
+| Deviation | Reason |
+|---|---|
+| CandidateProfile document references use MediaAsset IDs (not raw storage keys) | Safer: signed-URL mechanism works on IDs; keys are internal |
+| Booking table merges RentalRequest + ServiceAppointment + AccommodationInquiry + AvailabilityBlock | File 03 §2 merge rule |
+| User.serviceProfile and User.employerProfile stay as JSON on User (no separate tables) | File 03 §2 merge rule |
+| Business inbox scope: only threads where ChatThread.businessId matches (not all seller threads) | Correct scoping; full multi-staff inbox deferred to Slice 5 |
+| search_impression events written async (setImmediate createMany) — errors logged, never thrown | Best-effort analytics; must not break search |
+| listing_view events carry props.businessId and props.viewerCityId when available | Added for analytics aggregation |
+| `businessId` filter in searchListings passed inside params object (not 3rd argument) | searchListings signature is (params, viewerId?) — 2 args only |
+| Application document ref = first 12 hex of sha256(applicationId + mediaId) — never raw media IDs | Privacy: employer cannot reconstruct storage path |
+| CV HTML layouts (classic/modern/compact) are functionally identical minimal HTML — full design deferred | File 03 §1 cut: content correctness over styling at launch |
+| zonedTimeToUtc implemented with Intl.DateTimeFormat (no tz library) | File 03 §1 cut: no extra dependency |
+
 ## Slice 3 — Discover + Talk
 
 | Deviation | Reason |

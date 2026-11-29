@@ -166,6 +166,13 @@ model User {
   chatThreadsSeller    ChatThread[]    @relation("seller")
   chatMessages         ChatMessage[]
   notifications        Notification[]
+  candidateProfile     CandidateProfile?
+  jobApplications      JobApplication[]
+  cvBuildRequests      CvBuildRequest[]
+  businessProfile      BusinessProfile?
+  businessStaff        BusinessStaff[]
+  bookingsAsUser       Booking[]       @relation("bookingUser")
+  bookingsAsProvider   Booking[]       @relation("bookingProvider")
 
   @@index([email])
   @@index([status])
@@ -527,17 +534,20 @@ model Listing {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  owner             User          @relation(fields: [ownerId], references: [id])
-  category          Category      @relation(fields: [categoryId], references: [id])
+  owner             User             @relation(fields: [ownerId], references: [id])
+  business          BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  category          Category         @relation(fields: [categoryId], references: [id])
   media             ListingMedia[]
   views             ListingView[]
   favorites         Favorite[]
   chatThreads       ChatThread[]
+  bookings          Booking[]
 
   @@index([categoryId, status, publishedAt(sort: Desc)])
   @@index([ownerId, status])
   @@index([cityId, status])
   @@index([pubLat, pubLng])
+  @@index([businessId, status])
 }
 
 model ListingMedia {
@@ -626,9 +636,10 @@ model ChatThread {
   closedReason    String?
   createdAt       DateTime  @default(now())
 
-  buyer           User         @relation("buyer", fields: [buyerId], references: [id])
-  seller          User         @relation("seller", fields: [sellerId], references: [id])
-  listing         Listing?     @relation(fields: [listingId], references: [id])
+  buyer           User             @relation("buyer", fields: [buyerId], references: [id])
+  seller          User             @relation("seller", fields: [sellerId], references: [id])
+  listing         Listing?         @relation(fields: [listingId], references: [id])
+  business        BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
   messages        ChatMessage[]
   offers          Offer[]
 
@@ -636,6 +647,7 @@ model ChatThread {
   @@index([buyerId])
   @@index([sellerId])
   @@index([lastMessageAt(sort: Desc)])
+  @@index([businessId])
 }
 
 model ChatMessage {
@@ -691,4 +703,139 @@ model Notification {
 
   @@unique([userId, dedupeKey])
   @@index([userId, createdAt(sort: Desc)])
+}
+
+// ─── Slice 4: Verticals ───────────────────────────────────────────────────────
+
+model Booking {
+  id           String    @id @default(uuid())
+  kind         String
+  listingId    String?
+  providerId   String
+  userId       String?
+  startsAt     DateTime
+  endsAt       DateTime
+  status       String
+  details      Json      @default("{}")
+  completedAt  DateTime?
+  confirmedAt  DateTime?
+  disputedAt   DateTime?
+  reminded     Json      @default("{}")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  listing      Listing?  @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  provider     User      @relation("bookingProvider", fields: [providerId], references: [id])
+  user         User?     @relation("bookingUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([providerId, kind, status, startsAt])
+  @@index([userId, kind, createdAt(sort: Desc)])
+  @@index([listingId, kind, startsAt])
+}
+
+model CandidateProfile {
+  userId               String    @id
+  dateOfBirth          DateTime?
+  nationality          String?
+  city                 String?
+  maritalStatus        String?
+  hasDrivingLicense    Boolean   @default(false)
+  licenseCategory      String?
+  licenseIssueDate     DateTime?
+  ownsVehicle          Boolean   @default(false)
+  vehicleDetails       String?
+  education            Json      @default("[]")
+  experience           Json      @default("[]")
+  skills               String[]  @default([])
+  languages            Json      @default("[]")
+  summary              String?
+  photoMediaId         String?
+  cvMediaId            String?
+  certificateMediaIds  String[]  @default([])
+  updatedAt            DateTime  @updatedAt
+
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model JobApplication {
+  id               String    @id @default(uuid())
+  listingId        String
+  candidateId      String
+  tier             String
+  snapshot         Json      @default("{}")
+  documentMediaIds String[]  @default([])
+  answers          Json      @default("{}")
+  status           String    @default("SUBMITTED")
+  employerNotes    String?
+  viewedAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  candidate        User      @relation(fields: [candidateId], references: [id])
+
+  @@unique([listingId, candidateId])
+  @@index([listingId, status])
+  @@index([candidateId, createdAt(sort: Desc)])
+}
+
+model CvBuildRequest {
+  id               String    @id @default(uuid())
+  userId           String
+  payload          Json      @default("{}")
+  status           String    @default("PENDING")
+  assignedTo       String?
+  deliveredMediaId String?
+  revisionNote     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+}
+
+model BusinessProfile {
+  id          String    @id @default(uuid())
+  ownerId     String    @unique
+  type        String
+  name        String
+  slug        String    @unique
+  logoUrl     String?
+  coverUrl    String?
+  description String?
+  hours       Json      @default("{}")
+  lat         Float?
+  lng         Float?
+  cityId      String?
+  contacts    Json      @default("{}")
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  owner       User            @relation(fields: [ownerId], references: [id])
+  staff       BusinessStaff[]
+  listings    Listing[]
+  chatThreads ChatThread[]
+
+  @@index([slug])
+  @@index([cityId])
+}
+
+model BusinessStaff {
+  id               String    @id @default(uuid())
+  businessId       String
+  userId           String?
+  email            String
+  role             String
+  inviteTokenHash  String?   @unique
+  inviteExpiresAt  DateTime?
+  acceptedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  business         BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user             User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, email])
+  @@index([businessId])
+  @@index([userId])
 }

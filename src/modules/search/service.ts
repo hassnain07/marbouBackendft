@@ -44,6 +44,7 @@ export interface SearchParams {
   cursor?: string;
   limit?: number;
   onlyListingId?: string; // internal: saved-search match check
+  businessId?: string;    // internal: business listings filter
 }
 
 interface SearchCursor { o: number; asOf: string }
@@ -227,6 +228,11 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
   // onlyListingId (saved-search match check)
   if (params.onlyListingId) {
     conditions.push(Prisma.sql`l.id = ${params.onlyListingId}`);
+  }
+
+  // businessId filter
+  if (params.businessId) {
+    conditions.push(Prisma.sql`l."businessId" = ${params.businessId}`);
   }
 
   const whereClause = Prisma.sql`${Prisma.join(conditions, ' AND ')}`;

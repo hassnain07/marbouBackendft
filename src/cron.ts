@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { db } from './shared/db';
 import { notify } from './shared/notify';
+import { settings } from './shared/settings';
 import { runCron } from './config/env';
 
 async function purgeExpiredOtps(): Promise<void> {
@@ -69,6 +70,87 @@ export async function runExpiryReminders(): Promise<void> {
   if (expiring7.length + expiring1.length > 0) {
     console.log(`[cron] Sent ${expiring7.length} 7-day and ${expiring1.length} 1-day expiry reminders`);
   }
+}
+
+export async function runAppointmentReminders(): Promise<void> {
+  const now = new Date();
+  const reminderHours = await settings.get<number[]>('appointments.reminderHours', [24, 2]);
+
+  for (const hours of reminderHours) {
+    const windowStart = new Date(now.getTime() + hours * 3600000 - 5 * 60000);
+    const windowEnd = new Date(now.getTime() + hours * 3600000 + 5 * 60000);
+    const flag = hours >= 12 ? 'h24' : 'h2';
+    const notifType = hours >= 12 ? 'appointment_reminder_24h' : 'appointment_reminder_2h';
+
+    const upcoming = await db.booking.findMany({
+      where: {
+        kind: 'APPOINTMENT',
+        status: 'CONFIRMED',
+        startsAt: { gte: windowStart, lte: windowEnd },
+      },
+      select: { id: true, userId: true, providerId: true, startsAt: true, reminded: true },
+      take: 200,
+    });
+
+    for (const b of upcoming) {
+      const reminded = (b.reminded ?? {}) as Record<string, boolean>;
+      if (reminded[flag]) continue;
+
+      const dateStr = b.startsAt.toISOString();
+      if (b.userId) {
+        await notify(b.userId, notifType, { date: dateStr }, {
+          dedupeKey: `${notifType}:${b.id}:${flag}`,
+          data: { bookingId: b.id },
+        });
+      }
+      await notify(b.providerId, notifType, { date: dateStr }, {
+        dedupeKey: `${notifType}:${b.id}:${flag}:provider`,
+        data: { bookingId: b.id },
+      });
+
+      await db.booking.update({
+        where: { id: b.id },
+        data: { reminded: { ...reminded, [flag]: true } as never },
+      });
+    }
+
+    if (upcoming.length > 0) console.log(`[cron] Sent ${upcoming.length} ${notifType} reminders`);
+  }
+}
+
+export async function runConfirmWindow(): Promise<void> {
+  const confirmWindowHours = await settings.get<number>('appointments.confirmWindowHours', 72);
+  const cutoff = new Date(Date.now() - confirmWindowHours * 3600000);
+
+  const lapsed = await db.booking.findMany({
+    where: {
+      kind: 'APPOINTMENT',
+      status: 'COMPLETED',
+      completedAt: { lte: cutoff },
+      disputedAt: null,
+    },
+    select: { id: true, userId: true, providerId: true, details: true, reminded: true },
+    take: 200,
+  });
+
+  for (const b of lapsed) {
+    const details = (b.details ?? {}) as Record<string, unknown>;
+    if (details.reviewOpen) continue;
+
+    if (b.userId) {
+      await notify(b.userId, 'appointment_review_open', {}, {
+        dedupeKey: `appointment_review_open:${b.id}`,
+        data: { bookingId: b.id },
+      });
+    }
+
+    await db.booking.update({
+      where: { id: b.id },
+      data: { details: { ...details, reviewOpen: true } as never },
+    });
+  }
+
+  if (lapsed.length > 0) console.log(`[cron] Opened review window for ${lapsed.length} appointments`);
 }
 
 export async function runResponseRateJob(): Promise<void> {
@@ -167,6 +249,11 @@ export function startCron(): void {
 
   cron.schedule('*/5 * * * *', () => {
     sweepPendingReview().catch((e) => console.error('[cron] sweep error:', e));
+  });
+
+  cron.schedule('*/10 * * * *', () => {
+    runAppointmentReminders().catch((e) => console.error('[cron] appointment reminders error:', e));
+    runConfirmWindow().catch((e) => console.error('[cron] confirm window error:', e));
   });
 
   cron.schedule('0 2 * * *', () => {

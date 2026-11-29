@@ -252,4 +252,31 @@ export const CATEGORY_SPEC: CatSpec[] = [
       { key: 'service_type', labelAr: 'نوع الخدمة', labelEn: 'Service Type', type: 'TEXT', required: true, displayOrder: 1 },
     ],
   },
+  {
+    slug: 'hotels', nameAr: 'فنادق وإقامة', nameEn: 'Hotels & Accommodation', displayOrder: 7,
+    attrs: [
+      { key: 'pricePerNight', labelAr: 'السعر لليلة', labelEn: 'Price Per Night', type: 'NUMBER', required: true, filterable: true, rules: { min: 0 }, displayOrder: 1 },
+      { key: 'capacity', labelAr: 'السعة (أشخاص)', labelEn: 'Capacity (persons)', type: 'NUMBER', required: true, filterable: true, rules: { min: 1 }, displayOrder: 2 },
+      { key: 'amenities', labelAr: 'المرافق', labelEn: 'Amenities', type: 'MULTI_SELECT', filterable: true, options: [
+        { value: 'wifi', labelEn: 'WiFi', labelAr: 'واي فاي' },
+        { value: 'parking', labelEn: 'Parking', labelAr: 'موقف سيارات' },
+        { value: 'pool', labelEn: 'Swimming Pool', labelAr: 'مسبح' },
+        { value: 'ac', labelEn: 'Air Conditioning', labelAr: 'تكييف' },
+        { value: 'breakfast', labelEn: 'Breakfast Included', labelAr: 'إفطار مشمول' },
+        { value: 'gym', labelEn: 'Gym', labelAr: 'صالة رياضية' },
+      ], displayOrder: 3 },
+    ],
+  },
+  {
+    slug: 'car-rentals', nameAr: 'تأجير سيارات', nameEn: 'Car Rentals', displayOrder: 8,
+    attrs: [
+      { key: 'dailyRate', labelAr: 'السعر اليومي', labelEn: 'Daily Rate', type: 'NUMBER', required: true, filterable: true, rules: { min: 0 }, displayOrder: 1 },
+      { key: 'weeklyRate', labelAr: 'السعر الأسبوعي', labelEn: 'Weekly Rate', type: 'NUMBER', rules: { min: 0 }, displayOrder: 2 },
+      { key: 'monthlyRate', labelAr: 'السعر الشهري', labelEn: 'Monthly Rate', type: 'NUMBER', rules: { min: 0 }, displayOrder: 3 },
+      { key: 'deposit', labelAr: 'التأمين', labelEn: 'Deposit', type: 'NUMBER', rules: { min: 0 }, displayOrder: 4 },
+      { key: 'mileageCapKm', labelAr: 'حد المسافة (كم)', labelEn: 'Mileage Cap (km)', type: 'NUMBER', rules: { min: 0 }, displayOrder: 5 },
+      { key: 'withDriver', labelAr: 'مع سائق', labelEn: 'With Driver', type: 'BOOLEAN', filterable: true, displayOrder: 6 },
+      { key: 'conditions', labelAr: 'الشروط', labelEn: 'Conditions', type: 'TEXT', displayOrder: 7 },
+    ],
+  },
 ];
