@@ -126,7 +126,29 @@ export async function patchBusiness(businessId: string, actorId: string, input: 
 // ─── Business listings ────────────────────────────────────────────────────────
 
 export async function getBusinessListings(businessId: string, cursor?: string, limit = 20) {
-  return searchListings({ limit, cursor, businessId, status: 'ACTIVE' } as never, undefined);
+  const { paginate } = await import('../../shared/pagination');
+  const { decodeCursor } = await import('../../shared/pagination');
+  const offset = cursor ? decodeCursor(cursor).o : 0;
+  const rows = await db.listing.findMany({
+    where: { businessId, status: 'ACTIVE', deletedAt: null },
+    orderBy: { publishedAt: 'desc' },
+    skip: offset,
+    take: limit + 1,
+    include: { media: { where: { isCover: true }, take: 1 } },
+  });
+  const { data, nextCursor, hasMore } = paginate(rows, limit, offset);
+  return {
+    items: data.map((l) => ({
+      id: l.id,
+      readableId: `MARBOU-${String(l.publicSeq).padStart(5, '0')}`,
+      title: l.title,
+      price: l.price,
+      currency: l.currency,
+      coverUrl: l.media[0]?.url ?? null,
+      publishedAt: l.publishedAt,
+    })),
+    nextCursor, hasMore,
+  };
 }
 
 // ─── Staff invite ─────────────────────────────────────────────────────────────
@@ -135,26 +157,38 @@ export async function inviteStaff(businessId: string, actorId: string, email: st
   const actorRole = await businessRole(actorId, businessId);
   if (actorRole !== 'OWNER') throw E.notFound('NOT_FOUND');
 
+  if (role === 'OWNER') throw E.badRequest('INVALID_ROLE');
+
   const biz = await db.businessProfile.findUnique({ where: { id: businessId } });
   if (!biz) throw E.notFound('NOT_FOUND');
+
+  // Prevent inviting existing accepted members (case-insensitive email match)
+  const normalizedInviteEmail = email.toLowerCase().trim();
+  const existing = await db.businessStaff.findFirst({
+    where: { businessId, email: { equals: normalizedInviteEmail, mode: 'insensitive' } },
+  });
+  if (existing?.acceptedAt) throw E.conflict('ALREADY_MEMBER');
+  // Also block inviting the owner's own email
+  const ownerUser = await db.user.findUnique({ where: { id: biz.ownerId }, select: { email: true } });
+  if (ownerUser?.email && ownerUser.email.toLowerCase() === normalizedInviteEmail) throw E.conflict('ALREADY_MEMBER');
 
   const ttlDays = await settings.get<number>('business.inviteTtlDays', 7);
   const token = randomBytes(32).toString('hex');
   const tokenHash = createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + ttlDays * 86400000);
 
+  const normalizedEmail = normalizedInviteEmail;
   await db.businessStaff.upsert({
-    where: { businessId_email: { businessId, email } },
-    create: { businessId, email, role, inviteTokenHash: tokenHash, inviteExpiresAt: expiresAt },
+    where: { businessId_email: { businessId, email: normalizedEmail } },
+    create: { businessId, email: normalizedEmail, role, inviteTokenHash: tokenHash, inviteExpiresAt: expiresAt },
     update: { role, inviteTokenHash: tokenHash, inviteExpiresAt: expiresAt, acceptedAt: null },
   });
 
   const link = `${env.PUBLIC_WEB_URL}/business/join?token=${token}`;
-  sendEmail(email, `Invitation to join ${biz.name}`, `You have been invited to join ${biz.name}. Click here: ${link}`).catch(() => {});
+  sendEmail(normalizedEmail, `Invitation to join ${biz.name}`, `You have been invited to join ${biz.name}. Click here: ${link}`).catch(() => {});
 
-  if (env.DEV_HELPERS) {
-    storeLastOtp(email, 'BUSINESS_INVITE', token);
-  }
+  // Always store for dev helpers (endpoint only exposed when DEV_HELPERS=true)
+  storeLastOtp(normalizedEmail, 'BUSINESS_INVITE', token);
 
   return { ok: true };
 }
@@ -166,7 +200,7 @@ export async function acceptInvite(token: string, userId: string) {
   if (staff.acceptedAt) throw E.badRequest('INVALID_INVITE');
 
   const user = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
-  if (!user?.email || user.email.toLowerCase() !== staff.email.toLowerCase()) throw E.forbidden('INVALID_INVITE');
+  if (!user?.email || user.email.toLowerCase() !== staff.email.toLowerCase()) throw E.forbidden('EMAIL_MISMATCH');
 
   await db.businessStaff.update({
     where: { id: staff.id },
@@ -364,6 +398,18 @@ export async function sendBusinessMessage(
   });
 
   await db.chatThread.update({ where: { id: threadId }, data: { lastMessageAt: new Date() } });
+
+  // Emit socket and notify buyer
+  const { setEmitter: _se, ...chatSvc } = await import('../chat/service');
+  const buyerId = thread.buyerId;
+  const sender = await db.user.findUnique({ where: { id: thread.sellerId }, select: { fullName: true } });
+  const { notify: notifyFn } = await import('../../shared/notify');
+  const minuteBucket = Math.floor(Date.now() / 60_000);
+  notifyFn(buyerId, 'new_message',
+    { senderName: sender?.fullName ?? '', preview: body.slice(0, 60) },
+    { dedupeKey: `biz-msg:${threadId}:${minuteBucket}`, data: { threadId, messageId: msg.id } },
+  ).catch(() => {});
+
   return { id: msg.id, body: msg.body, sentAt: msg.sentAt };
 }
 

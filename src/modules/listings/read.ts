@@ -46,8 +46,21 @@ export async function getListing(
       if (inserted > 0) {
         await db.listing.update({ where: { id: listing.id }, data: { viewCount: { increment: 1 } } });
         setImmediate(() => {
-          db.analyticsEvent.create({
-            data: { type: 'listing_view', listingId: listing.id, userId: viewerId ?? null, actorKey: viewerKey, props: {} as never },
+          // Get viewer's city for analytics
+          (viewerId
+            ? db.user.findUnique({ where: { id: viewerId }, select: { city: true } })
+            : Promise.resolve(null)
+          ).then((_viewer) => {
+            db.analyticsEvent.create({
+              data: {
+                type: 'listing_view',
+                listingId: listing.id,
+                userId: viewerId ?? null,
+                actorKey: viewerKey,
+                cityId: null,
+                props: { businessId: listing.businessId ?? undefined } as never,
+              },
+            }).catch(() => {});
           }).catch(() => {});
         });
       }
@@ -131,11 +144,18 @@ export async function getListing(
   return base;
 }
 
-export async function getMyListings(ownerId: string, status?: string, cursor?: string, limit = 20) {
+export async function getMyListings(ownerId: string, filter?: string, cursor?: string, limit = 20) {
   const offset = cursor ? decodeCursor(cursor).o : 0;
-  const take = limit + 1; // fetch one extra to detect next page
+  const take = limit + 1;
+  const LISTING_TYPES = ['SALE', 'RENT', 'WANTED', 'SERVICE', 'JOB'];
   const where: Record<string, unknown> = { ownerId, deletedAt: null };
-  if (status) where.status = status;
+  if (filter) {
+    if (LISTING_TYPES.includes(filter)) {
+      where.listingType = filter;
+    } else {
+      where.status = filter;
+    }
+  }
   const listings = await db.listing.findMany({
     where: where as never,
     orderBy: { createdAt: 'desc' },

@@ -163,6 +163,8 @@ export async function addCandidateDocument(userId: string, mediaId: string, slot
     const ids = [...new Set([...profile.certificateMediaIds, mediaId])];
     await db.candidateProfile.update({ where: { userId }, data: { certificateMediaIds: ids } });
   }
+  // Mark asset as attached so orphan cleanup skips it
+  await db.mediaAsset.update({ where: { id: mediaId }, data: { attachedAt: new Date() } });
   return { ok: true };
 }
 
@@ -278,9 +280,13 @@ export async function applyToJob(candidateId: string, listingId: string, input: 
       languages: profile.languages,
     };
 
-    // Validate documentMediaIds are subset of candidate's own docs
+    // Validate documentMediaIds are subset of candidate's own docs — reject foreign ones
     const allDocs = [profile.photoMediaId, profile.cvMediaId, ...profile.certificateMediaIds].filter(Boolean) as string[];
-    documentMediaIds = (input.documentMediaIds ?? []).filter((id) => allDocs.includes(id));
+    const requested = input.documentMediaIds ?? [];
+    for (const id of requested) {
+      if (!allDocs.includes(id)) throw E.badRequest('MEDIA_NOT_OWNED');
+    }
+    documentMediaIds = requested;
   }
 
   const application = await db.jobApplication.create({
@@ -327,7 +333,7 @@ export async function listApplications(listingId: string, actorId: string, statu
     tier: a.tier,
     status: a.status,
     snapshot: a.snapshot,
-    documents: a.documentMediaIds.map((mid) => ({ ref: docRef(a.id, mid), label: mid.slice(0, 8) })),
+    documents: a.documentMediaIds.map((mid) => ({ ref: docRef(a.id, mid) })),
     answers: a.answers,
     viewedAt: a.viewedAt,
     createdAt: a.createdAt,
@@ -350,8 +356,11 @@ export async function getApplication(applicationId: string, actorId: string) {
   if (!isEmployer && !isCandidate) throw E.notFound('NOT_FOUND');
 
   // Mark viewed once
+  let currentStatus = app.status;
   if (isEmployer && !app.viewedAt) {
-    await db.jobApplication.update({ where: { id: applicationId }, data: { viewedAt: new Date(), status: app.status === 'SUBMITTED' ? 'VIEWED' : app.status } });
+    const newStatus = app.status === 'SUBMITTED' ? 'VIEWED' : app.status;
+    await db.jobApplication.update({ where: { id: applicationId }, data: { viewedAt: new Date(), status: newStatus } });
+    currentStatus = newStatus;
     notify(app.candidateId, 'application_viewed', {}, {
       dedupeKey: `application_viewed:${applicationId}`,
       data: { applicationId },
@@ -359,9 +368,9 @@ export async function getApplication(applicationId: string, actorId: string) {
   }
 
   return {
-    id: app.id, tier: app.tier, status: app.status,
+    id: app.id, tier: app.tier, status: currentStatus,
     snapshot: isEmployer ? app.snapshot : undefined,
-    documents: isEmployer ? app.documentMediaIds.map((mid) => ({ ref: docRef(app.id, mid), label: mid.slice(0, 8) })) : [],
+    documents: isEmployer ? app.documentMediaIds.map((mid) => ({ ref: docRef(app.id, mid) })) : [],
     answers: app.answers, viewedAt: app.viewedAt, createdAt: app.createdAt,
     employerNotes: isEmployer ? app.employerNotes : undefined,
   };

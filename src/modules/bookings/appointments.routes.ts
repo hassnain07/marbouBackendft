@@ -39,10 +39,18 @@ defineRoute({
   params: z.object({ id: z.string().uuid() }),
   query: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
   handler: async ({ params, query }) => {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const d = new Date(query.date);
-    const maxDate = new Date(today.getTime() + 60 * 86400000);
-    if (d < today || d > maxDate) throw (await import('../../shared/errors')).E.badRequest('VALIDATION_ERROR');
+    const { E } = await import('../../shared/errors');
+    // Validate date window in the provider's timezone
+    const provider = await (await import('../../shared/db')).db.user.findUnique({
+      where: { id: params.id }, select: { serviceProfile: true },
+    });
+    const tz = (provider?.serviceProfile as Record<string, unknown> | null)?.timezone as string ?? 'Africa/Khartoum';
+
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    const maxDate = new Date(Date.now() + 60 * 86400000);
+    const maxStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(maxDate);
+
+    if (query.date < todayStr || query.date > maxStr) throw E.badRequest('VALIDATION_ERROR');
     return svc.slotsFor(params.id, query.date);
   },
 });
@@ -79,14 +87,34 @@ defineRoute({
   handler: async ({ params, user }) => svc.getAppointment(params.id, user!.id),
 });
 
+// Spec action names: CONFIRM, DECLINE, PROPOSE, ACCEPT_PROPOSAL, CANCEL, COMPLETE, NO_SHOW, USER_CONFIRM, DISPUTE
+// Also accept the internal status names as aliases for backwards compat
 defineRoute({
   router: appointmentsRouter, method: 'patch', path: '/appointments/:id',
   summary: 'Update appointment', tag: 'Appointments', auth: 'verified',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({
-    action: z.enum(['CONFIRMED', 'DECLINED', 'RESCHEDULE_PROPOSED', 'CANCELLED', 'COMPLETED', 'NO_SHOW', 'DISPUTED']),
+    action: z.enum([
+      // Spec names
+      'CONFIRM', 'DECLINE', 'PROPOSE', 'ACCEPT_PROPOSAL', 'CANCEL', 'COMPLETE', 'NO_SHOW', 'USER_CONFIRM', 'DISPUTE',
+      // Internal status aliases
+      'CONFIRMED', 'DECLINED', 'RESCHEDULE_PROPOSED', 'CANCELLED', 'COMPLETED', 'DISPUTED',
+    ]),
     proposedStartsAt: z.string().optional(),
   }),
-  handler: async ({ params, body, user }) =>
-    svc.patchAppointment(params.id, user!.id, body.action, body.proposedStartsAt),
+  handler: async ({ params, body, user }) => {
+    const actionMap: Record<string, string> = {
+      CONFIRM: 'CONFIRMED',
+      DECLINE: 'DECLINED',
+      PROPOSE: 'RESCHEDULE_PROPOSED',
+      ACCEPT_PROPOSAL: 'CONFIRMED',
+      CANCEL: 'CANCELLED',
+      COMPLETE: 'COMPLETED',
+      NO_SHOW: 'NO_SHOW',
+      USER_CONFIRM: 'USER_CONFIRM',
+      DISPUTE: 'DISPUTED',
+    };
+    const mapped = actionMap[body.action] ?? body.action;
+    return svc.patchAppointment(params.id, user!.id, mapped, body.proposedStartsAt);
+  },
 });

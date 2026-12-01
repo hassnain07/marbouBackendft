@@ -45,9 +45,16 @@ defineRoute({
   summary: 'Update rental request', tag: 'Rentals', auth: 'verified',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({
-    action: z.enum(['ACCEPTED', 'DECLINED', 'COUNTERED', 'CANCELLED', 'COMPLETED']),
+    action: z.enum(['ACCEPT', 'DECLINE', 'COUNTER', 'CANCEL', 'COMPLETE',
+      // aliases (internal status names)
+      'ACCEPTED', 'DECLINED', 'COUNTERED', 'CANCELLED', 'COMPLETED']),
     counter: z.record(z.unknown()).optional(),
   }),
-  handler: async ({ params, body, user }) =>
-    svc.patchRentalRequest(params.id, user!.id, body.action, body.counter),
+  handler: async ({ params, body, user }) => {
+    const actionMap: Record<string, string> = {
+      ACCEPT: 'ACCEPTED', DECLINE: 'DECLINED', COUNTER: 'COUNTERED', CANCEL: 'CANCELLED', COMPLETE: 'COMPLETED',
+    };
+    const mapped = actionMap[body.action] ?? body.action;
+    return svc.patchRentalRequest(params.id, user!.id, mapped, body.counter);
+  },
 });

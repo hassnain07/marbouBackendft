@@ -79,14 +79,23 @@ export async function assertCanPublish(
   tx: TxClient,
   user: { id: string; fraudScore: number },
   _categoryId: string,
+  businessId?: string,
 ): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
 
-  const activeCount = await tx.listing.count({
-    where: { ownerId: user.id, status: { in: ['ACTIVE', 'PENDING_REVIEW'] }, deletedAt: null },
-  });
-  const capLimit = await settings.get<number>('limits.activeListingsIndividual', 50);
-  if (activeCount >= capLimit) throw E.rule('LISTING_CAP_REACHED');
+  if (businessId) {
+    const activeCount = await tx.listing.count({
+      where: { businessId, status: { in: ['ACTIVE', 'PENDING_REVIEW'] }, deletedAt: null },
+    });
+    const capLimit = await settings.get<number>('limits.activeListingsBusiness', 500);
+    if (activeCount >= capLimit) throw E.rule('LISTING_CAP_REACHED');
+  } else {
+    const activeCount = await tx.listing.count({
+      where: { ownerId: user.id, status: { in: ['ACTIVE', 'PENDING_REVIEW'] }, deletedAt: null },
+    });
+    const capLimit = await settings.get<number>('limits.activeListingsIndividual', 50);
+    if (activeCount >= capLimit) throw E.rule('LISTING_CAP_REACHED');
+  }
 
   const fraudMult = user.fraudScore >= 80 ? 0.5 : 1;
   const hourAgo = new Date(Date.now() - 3600000);
@@ -146,6 +155,7 @@ export interface CreateListingInput {
   neighborhoodId?: string;
   publish?: boolean;
   status?: string;
+  businessId?: string;
 }
 
 export async function createListing(ownerId: string, input: CreateListingInput) {
@@ -155,6 +165,16 @@ export async function createListing(ownerId: string, input: CreateListingInput) 
   const user = await db.user.findUniqueOrThrow({ where: { id: ownerId } });
   if (!user.emailVerifiedAt) throw E.forbidden('EMAIL_NOT_VERIFIED');
   if (user.status !== 'ACTIVE') throw E.forbidden('ACCOUNT_SUSPENDED');
+
+  // 1b. Business listing access check
+  if ((input as unknown as Record<string, unknown>).businessId) {
+    const businessId = (input as unknown as Record<string, unknown>).businessId as string;
+    const { businessRole } = await import('../business/permissions');
+    const role = await businessRole(ownerId, businessId);
+    // Non-members get 404, members with insufficient role (SUPPORT) get 403
+    if (role === null) throw E.notFound();
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role)) throw E.forbidden('CAPABILITY_REQUIRED');
+  }
 
   // 2. Category checks
   const cat = await db.category.findUnique({ where: { id: input.categoryId } });
@@ -243,7 +263,7 @@ export async function createListing(ownerId: string, input: CreateListingInput) 
   const listing = await db.$transaction(async (tx) => {
     let status: ListingStatus = shouldPublish ? 'ACTIVE' : 'DRAFT';
     if (shouldPublish) {
-      await assertCanPublish(tx, user, input.categoryId);
+      await assertCanPublish(tx, user, input.categoryId, input.businessId);
       status = await resolveStatus(user, input.categoryId, 'ACTIVE');
     }
 
@@ -251,6 +271,7 @@ export async function createListing(ownerId: string, input: CreateListingInput) 
       data: {
         id: listingId,
         ownerId,
+        businessId: input.businessId ?? null,
         categoryId: input.categoryId,
         listingType: input.listingType,
         title,

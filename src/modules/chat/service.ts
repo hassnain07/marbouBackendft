@@ -68,9 +68,15 @@ export async function getOrCreateThread(buyerId: string, listingId: string, firs
   let created = false;
   try {
     thread = await db.chatThread.create({
-      data: { listingId, buyerId, sellerId: listing.ownerId },
+      data: { listingId, buyerId, sellerId: listing.ownerId, businessId: listing.businessId ?? null },
     });
     created = true;
+    // Record CHAT lead event for business listings
+    if (listing.businessId) {
+      db.analyticsEvent.create({
+        data: { type: 'lead', listingId, props: { channel: 'CHAT' } as never },
+      }).catch(() => {});
+    }
   } catch (err: unknown) {
     if ((err as { code?: string }).code === 'P2002') {
       thread = await db.chatThread.findFirst({ where: { listingId, buyerId, sellerId: listing.ownerId } });

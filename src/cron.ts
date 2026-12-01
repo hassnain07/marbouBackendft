@@ -77,7 +77,6 @@ export async function runAppointmentReminders(): Promise<void> {
   const reminderHours = await settings.get<number[]>('appointments.reminderHours', [24, 2]);
 
   for (const hours of reminderHours) {
-    const windowStart = new Date(now.getTime() + hours * 3600000 - 5 * 60000);
     const windowEnd = new Date(now.getTime() + hours * 3600000 + 5 * 60000);
     const flag = hours >= 12 ? 'h24' : 'h2';
     const notifType = hours >= 12 ? 'appointment_reminder_24h' : 'appointment_reminder_2h';
@@ -86,7 +85,7 @@ export async function runAppointmentReminders(): Promise<void> {
       where: {
         kind: 'APPOINTMENT',
         status: 'CONFIRMED',
-        startsAt: { gte: windowStart, lte: windowEnd },
+        startsAt: { gte: now, lte: windowEnd },
       },
       select: { id: true, userId: true, providerId: true, startsAt: true, reminded: true },
       take: 200,

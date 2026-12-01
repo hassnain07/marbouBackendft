@@ -1,10 +1,21 @@
+import { z } from 'zod';
 import { db } from '../../shared/db';
 import { E } from '../../shared/errors';
 import { settings } from '../../shared/settings';
 import { notify } from '../../shared/notify';
 import { transition } from './transitions';
 import { bookingDto } from './dto';
-import { paginate } from '../../shared/pagination';
+import { paginate, decodeCursor } from '../../shared/pagination';
+
+// ─── Counter schema ───────────────────────────────────────────────────────────
+
+const counterSchema = z.object({
+  dailyRate: z.number().positive().optional(),
+  deposit: z.number().nonnegative().optional(),
+  startDate: z.string().optional(),
+  endDate: z.string().optional(),
+  notes: z.string().max(1000).optional(),
+}).strict();
 
 // ─── Create rental request ────────────────────────────────────────────────────
 
@@ -24,6 +35,10 @@ export async function createRentalRequest(
     include: { owner: { select: { id: true, status: true } } },
   });
   if (!listing || listing.deletedAt || listing.status !== 'ACTIVE') throw E.notFound('LISTING_NOT_FOUND');
+
+  // Only RENT listings accept rental requests
+  if (listing.listingType !== 'RENT') throw E.rule('LISTING_NOT_RENTABLE');
+
   if (listing.ownerId === renterId) throw E.rule('CANNOT_REQUEST_SELF');
 
   const block = await db.blockedUser.findFirst({
@@ -80,7 +95,7 @@ export async function createRentalRequest(
 // ─── List rental requests ─────────────────────────────────────────────────────
 
 export async function listRentalRequests(userId: string, role: 'renter' | 'owner', cursor?: string, limit = 20) {
-  const offset = cursor ? parseInt(Buffer.from(cursor, 'base64url').toString(), 10) : 0;
+  const offset = cursor ? decodeCursor(cursor).o : 0;
   const where = role === 'renter' ? { userId, kind: 'RENTAL' } : { providerId: userId, kind: 'RENTAL' };
 
   const rows = await db.booking.findMany({
@@ -119,6 +134,8 @@ export async function getRentalRequest(bookingId: string, viewerId: string) {
 }
 
 // ─── Patch rental request ─────────────────────────────────────────────────────
+// Spec action names: ACCEPT, DECLINE, COUNTER, CANCEL, COMPLETE
+// Maps to internal statuses: ACCEPTED, DECLINED, COUNTERED, CANCELLED, COMPLETED
 
 export async function patchRentalRequest(
   bookingId: string,
@@ -130,16 +147,34 @@ export async function patchRentalRequest(
   if (!booking || booking.kind !== 'RENTAL') throw E.notFound('NOT_FOUND');
   if (booking.providerId !== actorId && booking.userId !== actorId) throw E.notFound('NOT_FOUND');
 
-  // COMPLETE: must be on/after endDate
+  const isProvider = booking.providerId === actorId;
+
+  // State/actor validation FIRST (spec item 2) — before time checks
+  // COMPLETE: must be ACCEPTED (state check), then time check
   if (action === 'COMPLETED') {
-    if (booking.providerId !== actorId) throw E.forbidden('WRONG_ACTOR');
+    if (!isProvider) throw E.forbidden('WRONG_ACTOR');
+    if (booking.status !== 'ACCEPTED') throw E.conflict('INVALID_TRANSITION');
     if (new Date() < booking.endsAt) throw E.rule('NOT_ENDED_YET');
   }
 
   const ctx: Record<string, unknown> = {};
-  if (counter && action === 'COUNTERED') {
+
+  if (action === 'COUNTERED') {
+    if (counter !== undefined) {
+      const parsed = counterSchema.safeParse(counter);
+      if (!parsed.success) throw E.badRequest('VALIDATION_ERROR', parsed.error.flatten().fieldErrors);
+    }
     const existing = booking.details as Record<string, unknown>;
-    ctx.details = { ...existing, counter } as never;
+    ctx.details = { ...existing, counter: counter ?? {} } as never;
+  }
+
+  // When renter accepts a counter, store agreedTerms
+  if (action === 'ACCEPTED' && !isProvider) {
+    const existing = booking.details as Record<string, unknown>;
+    const counterTerms = existing.counter as Record<string, unknown> | undefined;
+    if (counterTerms) {
+      ctx.details = { ...existing, agreedTerms: counterTerms } as never;
+    }
   }
 
   await transition(bookingId, action, actorId, Object.keys(ctx).length ? ctx : undefined);

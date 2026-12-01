@@ -113,6 +113,7 @@ export async function createTestUser(overrides: Partial<{
       email,
       passwordHash,
       fullName: overrides.fullName ?? 'Test User',
+      language: 'EN',
       emailVerifiedAt: overrides.verified !== false ? new Date() : null,
     },
   });
@@ -133,7 +134,7 @@ export async function createAndLoginUser(overrides?: Parameters<typeof createTes
 }
 
 export async function createTestAdmin(role: 'SUPER_ADMIN' | 'CONTENT_MODERATOR' | 'SUPPORT_AGENT' | 'FINANCIAL_AUDITOR' = 'SUPER_ADMIN') {
-  const email = `admin_${Date.now()}@test.com`;
+  const email = `admin_${Date.now()}_${Math.floor(Math.random() * 1e9)}@test.com`;
   const passwordHash = await bcrypt.hash('Admin#12345', BCRYPT_ROUNDS);
   return db.adminUser.create({
     data: { email, passwordHash, fullName: 'Test Admin', role },

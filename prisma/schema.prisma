@@ -128,7 +128,7 @@ model User {
   countryCode          String          @default("SD")
   languages            String[]        @default([])
   contactPrefs         Json            @default("{\"call\":true,\"whatsapp\":true,\"chatOnly\":false}")
-  language             Language        @default(AR)
+  language             Language        @default(EN)
   status               AccountStatus   @default(ACTIVE)
   statusReason         String?
   statusUntil          DateTime?

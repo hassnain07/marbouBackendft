@@ -152,14 +152,14 @@ defineRoute({
   }),
   handler: async ({ params, query, user }) => {
     const now = new Date();
-    const to = query.to ? new Date(query.to) : now;
-    const from = query.from ? new Date(query.from) : new Date(now.getTime() - 30 * 86400000);
-    const diffDays = (to.getTime() - from.getTime()) / 86400000;
+    const toDate = query.to ? new Date(query.to + 'T23:59:59.999Z') : now;
+    const fromDate = query.from ? new Date(query.from + 'T00:00:00.000Z') : new Date(now.getTime() - 30 * 86400000);
+    const diffDays = (toDate.getTime() - fromDate.getTime()) / 86400000;
     if (diffDays > 92) {
       const { E } = await import('../../shared/errors');
       throw E.badRequest('VALIDATION_ERROR');
     }
-    return svc.getAnalytics(params.id, user!.id, from, to);
+    return svc.getAnalytics(params.id, user!.id, fromDate, toDate);
   },
 });
 
@@ -170,9 +170,9 @@ defineRoute({
   query: z.object({ from: z.string().optional(), to: z.string().optional() }),
   handler: async ({ params, query, user, res }) => {
     const now = new Date();
-    const to = query.to ? new Date(query.to) : now;
-    const from = query.from ? new Date(query.from) : new Date(now.getTime() - 30 * 86400000);
-    const csv = await svc.getAnalyticsCsv(params.id, user!.id, from, to);
+    const toDate = query.to ? new Date(query.to + 'T23:59:59.999Z') : now;
+    const fromDate = query.from ? new Date(query.from + 'T00:00:00.000Z') : new Date(now.getTime() - 30 * 86400000);
+    const csv = await svc.getAnalyticsCsv(params.id, user!.id, fromDate, toDate);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="analytics.csv"`);
     res.send(csv);

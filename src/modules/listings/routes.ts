@@ -36,6 +36,7 @@ const createBody = z.object({
   neighborhoodId: z.string().optional(),
   publish: z.boolean().optional(),
   status: z.string().optional(), // 'PUBLISH' | 'DRAFT' convenience alias
+  businessId: z.string().uuid().optional(),
 });
 
 const patchBody = z.object({
@@ -63,7 +64,7 @@ defineRoute({
   router: listingsRouter, method: 'post', path: '/listings',
   summary: 'Create a listing', tag: 'Listings', auth: 'verified',
   body: createBody,
-  handler: async ({ body, user }) => create.createListing(user!.id, body),
+  handler: async ({ body, user }) => create.createListing(user!.id, body as Parameters<typeof create.createListing>[1]),
 });
 
 // GET /listings/:id

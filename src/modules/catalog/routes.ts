@@ -107,7 +107,7 @@ defineRoute({
     if (ifNoneMatch === etag) { res.status(304).end(); return; }
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'public, max-age=60');
-    return { categories };
+    return categories;
   },
 });
 

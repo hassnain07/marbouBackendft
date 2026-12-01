@@ -34,20 +34,13 @@ async function _matchSavedSearches(listing: { id: string; ownerId: string; title
     const found: { parentId: string | null } | null = await db.category.findUnique({ where: { id: curId }, select: { parentId: true } });
     curId = found?.parentId ?? null;
   }
-  const ancestorArr = Array.from(ancestorIds);
-
-  // Pre-filter in SQL: only INSTANT searches whose categoryId is in the ancestor set OR has no categoryId
+  // Fetch all INSTANT saved searches in batches; filter categoryId in JS to avoid
+  // JSONB null-vs-absent ambiguity in Prisma's path filter.
   let skip = 0;
   const batchSize = 200;
   for (;;) {
     const searches = await db.savedSearch.findMany({
-      where: {
-        frequency: 'INSTANT',
-        OR: [
-          { query: { path: ['categoryId'], equals: null } },
-          ...ancestorArr.map((id) => ({ query: { path: ['categoryId'], equals: id } })),
-        ],
-      } as never,
+      where: { frequency: 'INSTANT' },
       skip,
       take: batchSize,
     });
@@ -56,7 +49,8 @@ async function _matchSavedSearches(listing: { id: string; ownerId: string; title
     for (const ss of searches) {
       if (ss.userId === listing.ownerId) continue;
       const query = ss.query as Record<string, unknown>;
-      if (query.categoryId && !ancestorIds.has(query.categoryId as string)) continue;
+      // Skip if categoryId is set and not in the ancestor set
+      if (query.categoryId != null && !ancestorIds.has(query.categoryId as string)) continue;
 
       const { searchListings } = await import('../search/service');
       try {

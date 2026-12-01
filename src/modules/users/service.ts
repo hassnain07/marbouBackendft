@@ -175,6 +175,12 @@ export async function removeDeviceToken(userId: string, token: string): Promise<
 // ─── Verification request ─────────────────────────────────────────────────────
 
 export async function submitVerification(userId: string, kind: string, documentMediaIds: string[]) {
+  // BUSINESS kind requires an existing business profile
+  if (kind === 'BUSINESS') {
+    const biz = await db.businessProfile.findUnique({ where: { ownerId: userId } });
+    if (!biz) throw E.rule('BUSINESS_REQUIRED');
+  }
+
   for (const mediaId of documentMediaIds) {
     const asset = await db.mediaAsset.findUnique({ where: { id: mediaId } });
     if (!asset) throw E.notFound('MEDIA_NOT_FOUND');

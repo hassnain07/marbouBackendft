@@ -76,6 +76,65 @@ defineRoute({
   },
 });
 
+defineRoute({
+  router: jobsRouter, method: 'get', path: '/jobs/:id',
+  summary: 'Get job listing', tag: 'Jobs', auth: 'optional',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params }) => {
+    const { db } = await import('../../shared/db');
+    const { E } = await import('../../shared/errors');
+    const l = await db.listing.findUnique({ where: { id: params.id } });
+    if (!l || l.deletedAt || l.listingType !== 'JOB') throw E.notFound('NOT_FOUND');
+    return l;
+  },
+});
+
+defineRoute({
+  router: jobsRouter, method: 'patch', path: '/jobs/:id',
+  summary: 'Update job listing', tag: 'Jobs', auth: 'verified',
+  params: z.object({ id: z.string().uuid() }),
+  body: z.object({ title: z.string().min(1).max(200).optional(), description: z.string().min(10).optional() }).passthrough(),
+  handler: async ({ params, body, user }) => {
+    const { db } = await import('../../shared/db');
+    const { E } = await import('../../shared/errors');
+    const l = await db.listing.findUnique({ where: { id: params.id } });
+    if (!l || l.deletedAt || l.listingType !== 'JOB') throw E.notFound('NOT_FOUND');
+    if (l.ownerId !== user!.id) throw E.notFound('NOT_FOUND');
+    const { patchListing } = await import('../listings/write');
+    return patchListing(user!.id, params.id, body as Record<string, unknown>);
+  },
+});
+
+defineRoute({
+  router: jobsRouter, method: 'delete', path: '/jobs/:id',
+  summary: 'Delete job listing', tag: 'Jobs', auth: 'verified',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params, user }) => {
+    const { db } = await import('../../shared/db');
+    const { E } = await import('../../shared/errors');
+    const l = await db.listing.findUnique({ where: { id: params.id } });
+    if (!l || l.deletedAt || l.listingType !== 'JOB') throw E.notFound('NOT_FOUND');
+    if (l.ownerId !== user!.id) throw E.notFound('NOT_FOUND');
+    const { deleteListing } = await import('../listings/write');
+    return deleteListing(user!.id, params.id);
+  },
+});
+
+defineRoute({
+  router: jobsRouter, method: 'post', path: '/jobs/:id/renew',
+  summary: 'Renew job listing', tag: 'Jobs', auth: 'verified',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params, user }) => {
+    const { db } = await import('../../shared/db');
+    const { E } = await import('../../shared/errors');
+    const l = await db.listing.findUnique({ where: { id: params.id } });
+    if (!l || l.deletedAt || l.listingType !== 'JOB') throw E.notFound('NOT_FOUND');
+    if (l.ownerId !== user!.id) throw E.notFound('NOT_FOUND');
+    const { renewListing } = await import('../listings/write');
+    return renewListing(user!.id, params.id);
+  },
+});
+
 // ─── Job alerts ───────────────────────────────────────────────────────────────
 
 defineRoute({

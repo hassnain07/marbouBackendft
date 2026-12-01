@@ -116,6 +116,11 @@ export async function patchInquiry(bookingId: string, actorId: string, action: s
     if (new Date() < booking.startsAt) throw E.rule('NOT_STARTED_YET');
   }
 
+  if (action === 'CANCELLED') {
+    // Only the guest (userId) may cancel
+    if (booking.userId !== actorId) throw E.forbidden('WRONG_ACTOR');
+  }
+
   if (action === 'DISPUTED') {
     const disputeWindowHours = await settings.get<number>('hotels.disputeWindowHours', 72);
     if (!booking.confirmedAt) throw E.conflict('INVALID_TRANSITION');
@@ -176,6 +181,12 @@ export async function putAvailability(
     const f = new Date(b.from);
     const t = new Date(b.to);
     if (isNaN(f.getTime()) || isNaN(t.getTime()) || f >= t) throw E.badRequest('INVALID_DATES');
+  }
+
+  // Check overlapping blocks
+  const sorted = [...blocks].sort((a, b) => a.from.localeCompare(b.from));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].from < sorted[i - 1].to) throw E.badRequest('INVALID_DATES');
   }
 
   // Replace all blocks

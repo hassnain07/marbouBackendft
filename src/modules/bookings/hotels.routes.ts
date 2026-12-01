@@ -43,9 +43,12 @@ defineRoute({
   router: hotelsRouter, method: 'patch', path: '/inquiries/:id',
   summary: 'Update inquiry', tag: 'Hotels', auth: 'verified',
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({ action: z.enum(['CONFIRMED_STAY', 'DISPUTED', 'CANCELLED']) }),
-  handler: async ({ params, body, user }) =>
-    svc.patchInquiry(params.id, user!.id, body.action),
+  body: z.object({ action: z.enum(['CONFIRM_STAY', 'CONFIRMED_STAY', 'DISPUTE', 'DISPUTED', 'CANCEL', 'CANCELLED']) }),
+  handler: async ({ params, body, user }) => {
+    const actionMap: Record<string, string> = { CONFIRM_STAY: 'CONFIRMED_STAY', DISPUTE: 'DISPUTED', CANCEL: 'CANCELLED' };
+    const action = actionMap[body.action] ?? body.action;
+    return svc.patchInquiry(params.id, user!.id, action);
+  },
 });
 
 defineRoute({

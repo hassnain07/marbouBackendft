@@ -26,6 +26,7 @@ import { businessRouter } from './modules/business/routes';
 import { storage } from './shared/storage';
 import { db } from './shared/db';
 import { generateOpenApiSpec } from './shared/openapi';
+import { getLastOtp } from './shared/email';
 import path from 'path';
 import fs from 'fs';
 
@@ -184,7 +185,6 @@ export function createApp() {
   if (env.DEV_HELPERS && env.NODE_ENV !== 'production') {
     const devRouter = express.Router();
     devRouter.get('/last-otp', (req: Request, res: Response) => {
-      const { getLastOtp } = require('./shared/email') as typeof import('./shared/email');
       // A raw '+' in a query string is decoded to a space; real emails never contain spaces.
       const email = ((req.query.email as string) ?? '').trim().replace(/ /g, '+').toLowerCase();
       const purpose = (req.query.purpose as string) ?? 'REGISTER';

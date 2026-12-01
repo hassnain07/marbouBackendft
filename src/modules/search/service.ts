@@ -345,7 +345,7 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
     ? encodeCursor({ o: offset + limit, asOf })
     : null;
 
-  // Async SearchLog insert
+  // Async SearchLog insert + search_impression events for business listings
   setImmediate(async () => {
     try {
       const deviceHash = sha256((params as Record<string, unknown>)._deviceId as string ?? 'anon' + env.ANALYTICS_SALT);
@@ -364,6 +364,31 @@ export async function searchListings(params: SearchParams, viewerId?: string) {
         },
       });
     } catch { /* best-effort */ }
+
+    // Log search_impression for business listings on first page (offset === 0)
+    if (offset === 0 && items.length > 0) {
+      try {
+        const bizItems = items.filter((item) => {
+          const r = item as Record<string, unknown>;
+          return r.id;
+        });
+        // Fetch businessId for each listing in results
+        const ids = bizItems.map((item) => (item as Record<string, unknown>).id as string);
+        const listings = await db.listing.findMany({
+          where: { id: { in: ids }, businessId: { not: null } },
+          select: { id: true, businessId: true },
+        });
+        if (listings.length > 0) {
+          await db.analyticsEvent.createMany({
+            data: listings.map((l) => ({
+              type: 'search_impression',
+              listingId: l.id,
+              props: { businessId: l.businessId } as never,
+            })),
+          });
+        }
+      } catch (e) { console.error('[search] impression error:', e); }
+    }
   });
 
   return { items, nextCursor, hasMore };

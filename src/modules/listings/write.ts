@@ -17,7 +17,14 @@ export async function patchListing(
 ) {
   const listing = await db.listing.findUnique({ where: { id: listingId }, include: { category: true } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+
+  // Check access: owner OR business staff EDITOR+
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
+
   if (['SOLD', 'EXPIRED'].includes(listing.status)) throw E.rule('LISTING_NOT_EDITABLE');
   if (LOCKED_STATUSES.includes(listing.status as never)) throw E.rule('LISTING_LOCKED');
 
@@ -169,7 +176,11 @@ export async function publishListing(requesterId: string, listingId: string) {
 export async function renewListing(requesterId: string, listingId: string) {
   const listing = await db.listing.findUnique({ where: { id: listingId } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
 
   const renewWindowDays = await settings.get<number>('listing.renewWindowDays', 30);
   const isExpired = listing.status === 'EXPIRED';
@@ -210,7 +221,11 @@ export async function renewListing(requesterId: string, listingId: string) {
 export async function markSold(requesterId: string, listingId: string) {
   const listing = await db.listing.findUnique({ where: { id: listingId } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
   if (listing.status !== 'ACTIVE') throw E.rule('LISTING_NOT_EDITABLE');
   const updated = await db.listing.update({
     where: { id: listingId },
@@ -227,7 +242,11 @@ const ARCHIVABLE = ['ACTIVE', 'EXPIRED', 'SOLD', 'HIDDEN', 'DRAFT'] as const;
 export async function archiveListing(requesterId: string, listingId: string) {
   const listing = await db.listing.findUnique({ where: { id: listingId } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
   if (!ARCHIVABLE.includes(listing.status as never)) throw E.rule('LISTING_NOT_EDITABLE');
   const updated = await db.listing.update({ where: { id: listingId }, data: { status: 'ARCHIVED' } });
   setImmediate(() => { import('./hooks').then((m) => m.onListingStatusChanged(listingId, listing.status, 'ARCHIVED')).catch(() => {}); });
@@ -239,7 +258,11 @@ export async function archiveListing(requesterId: string, listingId: string) {
 export async function deleteListing(requesterId: string, listingId: string) {
   const listing = await db.listing.findUnique({ where: { id: listingId } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
   await db.listing.update({ where: { id: listingId }, data: { deletedAt: new Date(), status: 'ARCHIVED' } });
   return { ok: true };
 }
@@ -249,7 +272,11 @@ export async function deleteListing(requesterId: string, listingId: string) {
 export async function duplicateListing(requesterId: string, listingId: string) {
   const listing = await db.listing.findUnique({ where: { id: listingId }, include: { media: true } });
   if (!listing || listing.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
-  if (listing.ownerId !== requesterId) throw E.forbidden();
+  if (listing.ownerId !== requesterId) {
+    const { businessRole } = await import('../business/permissions');
+    const role = listing.businessId ? await businessRole(requesterId, listing.businessId) : null;
+    if (!['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) throw E.forbidden();
+  }
 
   const copy = await db.listing.create({
     data: {
@@ -299,30 +326,39 @@ export async function bulkAction(
   action: 'RENEW' | 'HIDE' | 'SOLD' | 'DELETE',
   ids: string[],
 ) {
-  const user = await db.user.findUniqueOrThrow({ where: { id: requesterId } });
-  if (!user.capabilities.includes('DEALER')) throw E.forbidden('CAPABILITY_REQUIRED');
-
-  const owned = await db.listing.findMany({
-    where: { id: { in: ids }, ownerId: requesterId, deletedAt: null },
-    select: { id: true },
+  // Find all listings the requester owns OR can manage via business staff role
+  const allListings = await db.listing.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, ownerId: true, businessId: true },
   });
-  const ownedSet = new Set(owned.map((l) => l.id));
+
+  const { businessRole } = await import('../business/permissions');
+  const accessibleIds = new Set<string>();
+  for (const l of allListings) {
+    if (l.ownerId === requesterId) { accessibleIds.add(l.id); continue; }
+    if (l.businessId) {
+      const role = await businessRole(requesterId, l.businessId);
+      if (['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) accessibleIds.add(l.id);
+    }
+  }
 
   const results: { id: string; ok: boolean; error?: string }[] = [];
   for (const id of ids) {
-    if (!ownedSet.has(id)) {
+    if (!accessibleIds.has(id)) {
       results.push({ id, ok: false, error: 'NOT_FOUND' });
       continue;
     }
     try {
-      if (action === 'RENEW') await renewListing(requesterId, id);
+      const l = await db.listing.findUnique({ where: { id } });
+      if (!l || l.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
+      // For business listings, use ownerId for operations that check ownership
+      const effectiveOwner = l.ownerId;
+      if (action === 'RENEW') await renewListing(effectiveOwner, id);
       else if (action === 'HIDE') {
-        const l = await db.listing.findUnique({ where: { id } });
-        if (!l || l.deletedAt) throw E.notFound('LISTING_NOT_FOUND');
         if (LOCKED_STATUSES.includes(l.status as never)) throw E.rule('LISTING_LOCKED');
         await db.listing.update({ where: { id }, data: { status: 'HIDDEN' } });
-      } else if (action === 'SOLD') await markSold(requesterId, id);
-      else if (action === 'DELETE') await deleteListing(requesterId, id);
+      } else if (action === 'SOLD') await markSold(effectiveOwner, id);
+      else if (action === 'DELETE') await deleteListing(effectiveOwner, id);
       results.push({ id, ok: true });
     } catch (e: unknown) {
       results.push({ id, ok: false, error: e instanceof Error ? e.message : 'error' });
@@ -430,7 +466,7 @@ export async function recordLead(listingId: string, type: string, actorKey: stri
   if (existing) return { ok: true };
 
   await db.listing.update({ where: { id: listingId }, data: { leadCount: { increment: 1 } } });
-  await db.analyticsEvent.create({ data: { type: 'lead', listingId, userId: userId ?? null, actorKey, props: { leadType: type } as never } });
+  await db.analyticsEvent.create({ data: { type: 'lead', listingId, userId: userId ?? null, actorKey, props: { channel: type } as never } });
   return { ok: true };
 }
 
