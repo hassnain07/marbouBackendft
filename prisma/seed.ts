@@ -175,12 +175,10 @@ async function seedCategories() {
       catCount++;
     }
 
-    // Upsert attributes
-    for (const attr of spec.attrs ?? []) {
-      const existingAttr = await db.categoryAttribute.findUnique({
-        where: { categoryId_attributeKey: { categoryId: cat.id, attributeKey: attr.key } },
-      });
-      if (!existingAttr) {
+    // Sync attributes: delete all existing then recreate from spec
+    if (spec.attrs?.length) {
+      await db.categoryAttribute.deleteMany({ where: { categoryId: cat.id } });
+      for (const attr of spec.attrs) {
         await db.categoryAttribute.create({
           data: {
             categoryId: cat.id,

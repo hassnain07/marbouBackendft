@@ -128,6 +128,7 @@ export async function getListing(
     seller: sellerCard,
     categoryId: listing.categoryId,
     cityId: listing.cityId,
+    businessId: listing.businessId,
   };
 
   if (isOwner) {

@@ -2367,7 +2367,7 @@
                   "const s = pm.response.json();",
                   "pm.test(\"slots returned\", () => pm.expect(s.length).to.be.at.least(8));",
                   "pm.test(\"ascending\", () => pm.expect(s.map(x => new Date(x.startsAt).getTime())).to.eql(s.map(x => new Date(x.startsAt).getTime()).sort((a, b) => a - b)));",
-                  "const hhmm = x => new Intl.DateTimeFormat(\"en-GB\", { timeZone: \"Africa/Khartoum\", hour: \"2-digit\", minute: \"2-digit\", hour12: false }).format(new Date(x));",
+                  "const hhmm = x => { const d = new Date(new Date(x).getTime() + 2 * 3600000); return String(d.getUTCHours()).padStart(2, \"0\") + \":\" + String(d.getUTCMinutes()).padStart(2, \"0\"); };",
                   "pm.test(\"slot times are 08:00..19:00 Khartoum time\", () => { pm.expect(hhmm(s[0].startsAt)).to.equal(\"08:00\"); pm.expect(hhmm(s[s.length - 1].startsAt)).to.equal(\"19:00\"); });",
                   "pm.test(\"remaining 1 each\", () => s.forEach(x => pm.expect(x.remaining).to.equal(1)));",
                   "pm.environment.set(\"s4Slots\", JSON.stringify(s.slice(0, 6).map(x => x.startsAt)));"

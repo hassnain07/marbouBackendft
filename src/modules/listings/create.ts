@@ -360,6 +360,7 @@ export async function createListing(ownerId: string, input: CreateListingInput) 
     readableId: `MARBOU-${String(listing.publicSeq).padStart(5, '0')}`,
     status: listing.status,
     shareUrl: webUrl,
+    ...(listing.businessId ? { businessId: listing.businessId } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
   };
 }

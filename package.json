@@ -19,6 +19,7 @@
     "postman": "tsx scripts/build-postman.ts",
     "fixtures": "tsx scripts/make-fixtures.ts",
     "postman:run": "newman run postman/marbou.postman_collection.json -e postman/local.postman_environment.json --working-dir postman && newman run postman/marbou-slice3.postman_collection.json -e postman/local.postman_environment.json --working-dir postman",
+    "postman:slice4": "newman run postman/marbou-slice4.postman_collection.json -e postman/local.postman_environment.json --working-dir postman",
     "lint": "eslint src test", 
     "test:quiet": "vitest run --reporter=dot --bail 1",
     "test:file": "vitest run --reporter=dot --bail 1",
