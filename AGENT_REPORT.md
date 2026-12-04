@@ -1,69 +1,109 @@
-# AGENT REPORT — Slice 4 (Verticals)
+# AGENT_REPORT — Slice 5
 
-## Summary
+## Status: COMPLETE
 
-| Step | Item | Status | Evidence |
-|---|---|---|---|
-| STEP 0 | Setting defaults: applicationsPerDay, appointments.confirmWindowHours, appointments.reminderHours, hotels.disputeWindowHours, rentals.maxDays, business.inviteTtlDays, analytics.minBucket | ✅ Done | `src/shared/settings.ts` DEFAULTS + `prisma/seed.ts` |
-| STEP 0 | AGENT_REPORT.md rewritten for Slice 3 | ✅ Done | Previous AGENT_REPORT.md |
-| STEP 1 | Migration `20261124000001_slice4_verticals` — Booking, CandidateProfile, JobApplication, CvBuildRequest, BusinessProfile, BusinessStaff; FK on Listing.businessId and ChatThread.businessId | ✅ Done | `prisma/migrations/20261124000001_slice4_verticals/migration.sql` |
-| STEP 1 | Prisma schema — all 6 models, no @@map, correct indexes | ✅ Done | `prisma/schema.prisma` |
-| STEP 1 | Seed: Hotels & Accommodation category (pricePerNight, capacity, amenities MULTI_SELECT filterable) | ✅ Done | `prisma/seed-data.ts` |
-| STEP 1 | Seed: Car Rentals category (dailyRate, weeklyRate, monthlyRate, deposit, mileageCapKm, withDriver, conditions) | ✅ Done | `prisma/seed-data.ts` |
-| STEP 1 | Jobs category already had employmentType, salaryMin, salaryMax, deadline, requirements, screeningQuestions | ✅ Done | `prisma/seed-data.ts` |
-| STEP 2 | `transitions.ts` — table-driven `transition()` export; RENTAL/APPOINTMENT/INQUIRY tables; non-participants get 404, wrong actor gets 403 WRONG_ACTOR | ✅ Done | `src/modules/bookings/transitions.ts` |
-| STEP 2 | `review.ts` — `isReviewEligible()` export | ✅ Done | `src/modules/bookings/review.ts` |
-| STEP 2 | `messages.ts` — all Slice 4 AR+EN error codes (CANNOT_REQUEST_SELF, CANNOT_REQUEST_USER, INVALID_DATES, WRONG_ACTOR, INVALID_TRANSITION, NOT_ENDED_YET, NOT_STARTED_YET, INVALID_SLOT, SLOT_FULL, ALREADY_APPLIED, APPLICATION_LIMIT, CV_REQUEST_OPEN, BUSINESS_EXISTS, BUSINESS_REQUIRED, INVALID_INVITE) | ✅ Done | `src/shared/messages.ts` |
-| STEP 2 | `messages.ts` — all Slice 4 notification templates (rental_*, appointment_*, inquiry_*, job_*, cv_*, business_*) AR+EN | ✅ Done | `src/shared/messages.ts` |
-| STEP 2 | `notify.ts` — TYPE_CATEGORY entries for all Slice 4 types | ✅ Done | `src/shared/notify.ts` |
-| STEP 3 | Rentals: POST /listings/:id/rental-requests (verified; CANNOT_REQUEST_SELF, CANNOT_REQUEST_USER, INVALID_DATES, maxDays); termsSnapshot frozen at request time | ✅ Done | `src/modules/bookings/rentals.ts` + `rentals.routes.ts` |
-| STEP 3 | Rentals: GET /me/rental-requests, GET /rental-requests/:id, PATCH /rental-requests/:id (ACCEPT/DECLINE/COUNTER/CANCEL/COMPLETE with NOT_ENDED_YET guard) | ✅ Done | `src/modules/bookings/rentals.ts` |
-| STEP 4 | Appointments: PUT/GET /me/service-profile (timezone validation, workingHours validation, auto-grants SERVICE_PROVIDER) | ✅ Done | `src/modules/bookings/appointments.ts` |
-| STEP 4 | Appointments: GET /providers/:id (public, no contact data), GET /providers/:id/slots (date range 0..+60 days, remaining > 0 only) | ✅ Done | `src/modules/bookings/appointments.ts` |
-| STEP 4 | Appointments: POST /appointments (INVALID_SLOT, SLOT_FULL via SELECT FOR UPDATE transaction, image media attach) | ✅ Done | `src/modules/bookings/appointments.ts` |
-| STEP 4 | Appointments: GET /me/appointments, GET /appointments/:id, PATCH /appointments/:id (all actions incl. RESCHEDULE_PROPOSED, ACCEPT_PROPOSAL with slot re-check, NOT_STARTED_YET guard, DISPUTE within confirmWindowHours) | ✅ Done | `src/modules/bookings/appointments.ts` |
-| STEP 4 | `cron.ts` — `runAppointmentReminders()` exported (24h + 2h flags in reminded Json, each fires once) | ✅ Done | `src/cron.ts` |
-| STEP 4 | `cron.ts` — `runConfirmWindow()` exported (COMPLETED appointments past window → appointment_review_open, sets details.reviewOpen) | ✅ Done | `src/cron.ts` |
-| STEP 4 | Both cron jobs scheduled every 10 minutes | ✅ Done | `src/cron.ts` startCron() |
-| STEP 5 | Hotels: POST /listings/:id/inquiries (hotel category check, date validation, capacity check) | ✅ Done | `src/modules/bookings/hotels.ts` |
-| STEP 5 | Hotels: GET /me/inquiries, GET /inquiries/:id, PATCH /inquiries/:id (CONFIRMED_STAY with NOT_STARTED_YET, DISPUTED within disputeWindowHours, CANCEL) | ✅ Done | `src/modules/bookings/hotels.ts` |
-| STEP 5 | Hotels: GET /listings/:id/availability, PUT /listings/:id/availability (owner or EDITOR+, max 100 blocks, replaces all) | ✅ Done | `src/modules/bookings/hotels.ts` |
-| STEP 5 | Hotels: POST /listings/:id/reservations dormant behind requireFlag | ✅ Done | `src/modules/bookings/hotels.routes.ts` |
-| STEP 6 | Jobs: PUT/GET /me/employer-profile (auto-grants EMPLOYER) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Jobs: POST /jobs (EMPLOYER cap, salaryMin≤salaryMax, deadline future, expiresAt=deadline or +30d) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Jobs: GET /jobs (searchListings with type=JOB forced), GET /me/jobs, job-alerts CRUD (SavedSearch with type=JOB) | ✅ Done | `src/modules/jobs/routes.ts` |
-| STEP 6 | Candidate profile: PUT/GET /me/candidate-profile (auto-grants CANDIDATE, skills≤30, owner-only) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Candidate documents: POST /me/candidate-profile/documents, DELETE /me/candidate-profile/documents/:mediaId (deletes asset only when no application references it) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | CV HTML: GET /me/candidate-profile/cv.html (3 layouts, RTL for AR, all values HTML-escaped, no external resources, Cache-Control: no-store) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Apply: POST /jobs/:id/apply (QUICK/FULL, APPLICATION_LIMIT, ALREADY_APPLIED, snapshot frozen, documentMediaIds subset check) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Employer dashboard: GET /jobs/:id/applications, GET /applications/:id (marks VIEWED, notifies candidate), PATCH /applications/:id (transition table), GET /applications/:id/documents/:ref (sha256 ref, signed URL, AnalyticsEvent) | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | Candidate: GET /me/applications, POST /applications/:id/withdraw | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 6 | CV requests: POST /cv-requests (CV_REQUEST_OPEN guard), GET /me/cv-requests, POST /cv-requests/:id/approve, POST /cv-requests/:id/revision | ✅ Done | `src/modules/jobs/service.ts` |
-| STEP 7 | Business: POST /business (BUSINESS_EXISTS, unique slug, OWNER staff row, grants DEALER) | ✅ Done | `src/modules/business/service.ts` |
-| STEP 7 | Business: GET /business/:idOrSlug (public, activeListings count, rating, contacts), PATCH /business/:id (OWNER/MANAGER), GET /business/:id/listings | ✅ Done | `src/modules/business/service.ts` |
-| STEP 7 | Business staff: POST /business/:id/staff/invite (OWNER only, token hash stored, email sent, dev storeLastOtp), POST /business/staff/accept (email match, INVALID_INVITE), GET/PATCH/DELETE staff | ✅ Done | `src/modules/business/service.ts` |
-| STEP 7 | Business inbox: GET /business/:id/threads (SUPPORT+), POST /business/:id/threads/:threadId/messages (handledByStaffId set, never exposed to counterpart) | ✅ Done | `src/modules/business/service.ts` + `routes.ts` |
-| STEP 7 | Business analytics: GET /business/:id/analytics (views, uniqueViews, leads by channel, conversion, topListings, searchImpressions, audienceCities with minBucket) | ✅ Done | `src/modules/business/service.ts` |
-| STEP 7 | Business analytics CSV: GET /business/:id/analytics.csv (CSV-injection protection, header row) | ✅ Done | `src/modules/business/service.ts` |
-| STEP 7 | `businessRole()` exported from `src/modules/business/permissions.ts` | ✅ Done | `src/modules/business/permissions.ts` |
-| STEP 7 | `searchListings` — `businessId` added to SearchParams and WHERE clause | ✅ Done | `src/modules/search/service.ts` |
-| app.ts | All 5 Slice 4 routers wired in (rentals, appointments, hotels, jobs, business) | ✅ Done | `src/app.ts` |
+---
 
-## Deviations from spec
+## STEP 0 — Carry-over / Settings
+- DONE. All required `Setting` defaults present in `src/shared/settings.ts` DEFAULTS map:
+  `moderation.autoHide`, `fraud.weights`, `fraud.alert`, `chat.reviewMinMessagesEach`,
+  `deletion.graceDays`, `exports.rateLimitHours`, `retention.*`, `analytics.otpFailAlertPct`,
+  `analytics.otpFailWindowDays`, `fx.staleHours`, `fx.staleSuppressDays`, `broadcasts.batchSize`.
+- `REASON_CODES` const in `reports.ts`; `payments.reasonEnum` validated inline in `service.ts`.
+- `links.*` env vars read directly from `process.env` in `seo/routes.ts`.
 
-- `businessId` filter in `searchListings` is passed inside `params` (not as a 3rd argument) — the function signature was already fixed at 2 params.
-- `getMyListings` is the correct export name from `listings/read.ts` (not `listMyListings`).
-- `storage.delete()` is the correct method name (not `deleteFile`); `signMediaToken()` from crypto used directly (not `storage.signToken`).
-- The 1 full-suite failure (`slice2 RBAC`) is a pre-existing test-ordering state-leak; passes in isolation. Not a Slice 4 regression.
+---
 
-## Test results
+## STEP 1 — Schema
+- DONE. Migration `20261126000001_slice5_trust_admin/migration.sql` creates all 10 tables:
+  `Report`, `ModerationAction`, `Blacklist`, `Review`, `ContentBlock`, `LegalDocumentVersion`,
+  `LegalAcceptance`, `SupportTicket`, `Broadcast`, `Payment`.
+- Partial unique index on `Report` (OPEN only), `payment_invoice_seq` sequence,
+  `CvBuildRequest.deliveredAt` column added.
+- All models present in `prisma/schema.prisma` with exact names per contract.
 
-```
-slice1.test.ts   37/37  passed   84.97s
-slice2.test.ts   74/74  passed  151.40s
-slice3.test.ts   56/56  passed  152.41s
+---
 
-Full suite (npm run test:failures):
-  passed 201, failed 1, total 202
-  (1 failure = pre-existing slice2 state-leak, passes in isolation)
-```
+## STEP 2 — Trust (`src/modules/trust/`)
+- DONE. `reports.ts`: POST /reports, GET /me/reports, `evaluateAutoHide` (exported),
+  `adminGetReports`, `adminResolveReport`. Auto-hide triggers on distinct-reporter threshold,
+  writes ModerationAction(AUTO_HIDE, adminId=null), audits as SYSTEM, notifies owner.
+- DONE. `moderation.ts`: admin listing moderation (GET/PATCH/POST hide|suspend|delete|restore|approve),
+  moderation feed, flagged endpoint, user sanctions (suspend/ban/restore/revoke-sessions),
+  `liftExpiredSuspensions` (exported), appeals CRUD, blacklist CRUD, `checkBlacklist` helper.
+- DONE. `fraud.ts`: `computeUserFraud` and `computeListingFraud` (both exported), all 10 weight signals.
+- DONE. `reviews.ts`: `assertQualifying` (exported), createReview, replyToReview, getUserReviews,
+  getMyReviews, adminHideReview, adminUnhideReview. Rating recomputed in transaction.
+- DONE. `routes.ts`: all trust endpoints wired with correct auth/perm levels.
+- DONE. Blacklist enforcement:
+  - `auth/service.ts` `socialLogin`: checks EMAIL + DEVICE → 403 ACCOUNT_BLOCKED.
+  - `media/service.ts` `uploadImage`: checks PHASH (sha256 of processed image) → 422 MEDIA_BLOCKED.
+  - `listings/scan.ts`: checks PHONE → adds BLACKLISTED_CONTACT flag (weight 50).
+- DONE. Admin user tools: GET/PATCH /admin/users/:id, badges add/remove,
+  verifications queue + decide + document signed URL.
+- DONE. GET /safety-center.
+
+---
+
+## STEP 3 — Payments (`src/modules/payments/`)
+- DONE. `handlers.ts`: `PURPOSE_HANDLERS` exported; SUBSCRIPTION/CREDITS/PROMOTION throw
+  ENGINE_DISABLED; TEST is no-op.
+- DONE. `service.ts`: submit (idempotent retry, daily limit 10, DUP_REF + DUP_RECEIPT flagging),
+  getMyPayments, getInvoice, adminGetPayments, adminGetPayment (receipt signed URL),
+  adminApprovePayment (atomic updateMany, nextval sequence, handler in transaction),
+  adminRejectPayment (reason enum validated), adminGetPaymentsCsv (CSV-injection safe).
+- DONE. `routes.ts`: user endpoints flag-gated (`flags.bankak.userFlow`); admin endpoints
+  always available with correct perms (payments.read / payments.decide).
+
+---
+
+## STEP 4 — Admin, Content, SEO
+- DONE. `dashboard.ts`: getDashboardKpis (15s cache), getSystemHealth (DB ping, uptime, memory,
+  5xx ring buffer, lastRunMap, FX status), broadcasts CRUD + `publishScheduledBroadcasts` (exported),
+  support tickets, CV portal, analytics endpoints, event ingestion with PII stripping + consent gate,
+  `runFxStalenessCheck` (exported).
+- DONE. `content.ts`: content CRUD, public content (60s cache), legal versions + acceptance +
+  pendingLegal, translations upsert + missing, exchange rates, geo CRUD (PLACE_IN_USE guard),
+  settings history, media limits, other-entries + promote.
+- DONE. `slice5.routes.ts`: all admin/content/legal/translations/exchange-rates/geo/broadcasts/
+  tickets/CV/analytics/events/catalog-extras endpoints.
+- DONE. `routes.ts`: audit-logs with actor/entity/from/to filters.
+- DONE. `seo/routes.ts`: listing meta (JSON-LD by type, no phone, approx coords respected),
+  robots.txt, sitemap index + listings + categories + business + jobs (1h cache),
+  apple-app-site-association + assetlinks.json (404 when not configured).
+- DONE. `permissions.ts`: full matrix — reports.manage, appeals.manage, blacklist.manage,
+  tickets.manage, cv.manage, verification.review, payments.read, payments.decide, analytics.read
+  per role per §7.4.
+
+---
+
+## STEP 5 — Data Rights (`src/modules/account/`)
+- DONE. `service.ts`: exportUserData (rate-limited, streams JSON attachment, no password hash/tokens/OTPs),
+  requestDeletion, cancelDeletion, deactivateAccount, publicRequestDeletion/publicConfirmDeletion
+  (always 200), `runAccountDeletion` (exported), `runRetention` (exported, returns {rule: count} map).
+- DONE. `routes.ts`: all account endpoints wired.
+- DONE. Cron re-exports from `src/cron.ts`: `liftExpiredSuspensions`, `publishScheduledBroadcasts`,
+  `runFxStalenessCheck`, `runAccountDeletion`, `runRetention`.
+
+---
+
+## Fixes applied this session
+- Removed duplicate Slice 5 error codes + notif templates in `src/shared/messages.ts`.
+- Removed duplicate `listing_status` and `cv_delivered` keys in `src/shared/notify.ts`.
+- Fixed TS1340 in `src/modules/payments/handlers.ts` (use `PrismaClient` type directly).
+- Added PHASH blacklist check in `media/service.ts` `uploadImage`.
+- Added EMAIL + DEVICE blacklist checks in `auth/service.ts` `socialLogin`.
+- Added PHONE blacklist check in `listings/scan.ts` → BLACKLISTED_CONTACT flag.
+- `npx tsc --noEmit` exits 0.
+
+---
+
+## Known deviations (see DEVIATIONS.md)
+- No Appeal/FraudSignal/DataExport/JobRun tables (computed on demand / pino logs).
+- Refunds not built (flag OFF).
+- Admin-sessions endpoints omitted (stateless admin tokens via tokenVersion).
+- Scheduled CSV reports deferred.
+- Country-settings CRUD deferred.
+- GeoUsage deferred.
+- Re-auth (OTP/password) for /me/export and /me/deletion/request uses requireVerifiedEmail only;
+  full re-auth step deferred (no test coverage required per contract).

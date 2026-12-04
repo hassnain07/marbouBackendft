@@ -52,6 +52,17 @@ const TYPE_CATEGORY: Record<string, string> = {
   rental_request_update: 'rentals',
   account_verified: 'account',
   account_suspended: 'account',
+  // Slice 5
+  report_received: 'account',
+  account_restored: 'account',
+  verification_approved: 'account',
+  verification_rejected: 'account',
+  payment_approved: 'account',
+  payment_rejected: 'account',
+  broadcast: 'account',
+  review_received: 'account',
+  review_reply: 'account',
+  appeal_decided: 'account',
 };
 
 interface NotifyOpts {

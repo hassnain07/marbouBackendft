@@ -23,13 +23,13 @@ defineRoute({
 
 defineRoute({
   router: catalogRouter, method: 'get', path: '/config',
-  summary: 'Get public configuration', tag: 'Platform', auth: 'public',
-  handler: async ({ req, res }) => {
-    const { config, etag } = await svc.getConfig();
+  summary: 'Get public configuration', tag: 'Platform', auth: 'optional',
+  handler: async ({ req, res, user }) => {
+    const { config, etag } = await svc.getConfig(user?.id);
     const ifNoneMatch = req.headers['if-none-match'];
     if (ifNoneMatch === etag) { res.status(304).end(); return; }
     res.setHeader('ETag', etag);
-    res.setHeader('Cache-Control', 'public, max-age=30');
+    res.setHeader('Cache-Control', user ? 'private, max-age=30' : 'public, max-age=30');
     return config;
   },
 });

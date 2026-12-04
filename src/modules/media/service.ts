@@ -36,6 +36,10 @@ export async function uploadImage(
 
   const { main, thumb, width, height, sha256 } = await processImage(buf);
 
+  // PHASH blacklist check (sha256 of processed image)
+  const { checkBlacklist } = await import('../trust/moderation');
+  if (await checkBlacklist('PHASH', sha256)) throw E.rule('MEDIA_BLOCKED');
+
   const id = randomUUID();
   const folder = purpose === 'listing' ? 'listings' : 'avatars';
   const mainKey = `${folder}/${id}.webp`;

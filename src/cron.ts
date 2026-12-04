@@ -4,6 +4,10 @@ import { notify } from './shared/notify';
 import { settings } from './shared/settings';
 import { runCron } from './config/env';
 
+export { liftExpiredSuspensions } from './modules/trust/moderation';
+export { publishScheduledBroadcasts, runFxStalenessCheck } from './modules/admin/dashboard';
+export { runAccountDeletion, runRetention } from './modules/account/service';
+
 async function purgeExpiredOtps(): Promise<void> {
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const result = await db.otpCode.deleteMany({
@@ -261,6 +265,27 @@ export function startCron(): void {
 
   cron.schedule('0 6 * * *', () => {
     runDailyDigest().catch((e) => console.error('[cron] daily digest error:', e));
+  });
+
+  // Slice 5 cron jobs
+  cron.schedule('*/15 * * * *', () => {
+    import('./modules/trust/moderation').then((m) => m.liftExpiredSuspensions()).catch((e) => console.error('[cron] lift suspensions error:', e));
+  });
+
+  cron.schedule('*/15 * * * *', () => {
+    import('./modules/admin/dashboard').then((m) => m.publishScheduledBroadcasts()).catch((e) => console.error('[cron] broadcasts error:', e));
+  });
+
+  cron.schedule('0 1 * * *', () => {
+    import('./modules/account/service').then((m) => m.runAccountDeletion()).catch((e) => console.error('[cron] account deletion error:', e));
+  });
+
+  cron.schedule('0 2 * * *', () => {
+    import('./modules/account/service').then((m) => m.runRetention()).catch((e) => console.error('[cron] retention error:', e));
+  });
+
+  cron.schedule('0 3 * * *', () => {
+    import('./modules/admin/dashboard').then((m) => m.runFxStalenessCheck()).catch((e) => console.error('[cron] fx staleness error:', e));
   });
 
   console.log('[cron] Scheduler started');

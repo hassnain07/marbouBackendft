@@ -20,7 +20,7 @@ export async function getHealthReady() {
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
-export async function getConfig() {
+export async function getConfig(userId?: string) {
   const all = await settings.getAll();
 
   const publicFlags: Record<string, unknown> = {};
@@ -28,11 +28,7 @@ export async function getConfig() {
     if (k.startsWith('flags.')) publicFlags[k] = v;
   }
 
-  const exchangeRates = await db.exchangeRate.findMany({
-    orderBy: { effectiveFrom: 'desc' },
-    take: 10,
-  });
-
+  const exchangeRates = await db.exchangeRate.findMany({ orderBy: { effectiveFrom: 'desc' }, take: 10 });
   const latestRates: Record<string, unknown> = {};
   const staleAlertHours = (all.get('fx.staleAlertHours') as number) ?? 72;
   const staleSuppressDays = (all.get('fx.staleSuppressDays') as number) ?? 7;
@@ -42,31 +38,26 @@ export async function getConfig() {
     const key = `${r.base}_${r.quote}`;
     if (!latestRates[key]) {
       const ageMs = Date.now() - r.effectiveFrom.getTime();
-      const stale = ageMs > staleThresholdMs;
-      const suppressed = ageMs > suppressThresholdMs;
-      latestRates[key] = { base: r.base, quote: r.quote, rate: r.rate, stale, suppressed, effectiveFrom: r.effectiveFrom };
+      latestRates[key] = { base: r.base, quote: r.quote, rate: r.rate, stale: ageMs > staleThresholdMs, suppressed: ageMs > suppressThresholdMs, effectiveFrom: r.effectiveFrom };
     }
+  }
+
+  let pendingLegal: unknown[] = [];
+  if (userId) {
+    const { getPendingLegal } = await import('../admin/content');
+    pendingLegal = await getPendingLegal(userId).catch(() => []);
   }
 
   const config = {
     flags: publicFlags,
-    mediaLimits: {
-      maxPhotos: all.get('media.maxPhotos') ?? 10,
-      photoMaxMB: all.get('media.photo.maxMB') ?? 8,
-      videoMaxMB: all.get('media.video.maxMB') ?? 15,
-      videoMaxSeconds: all.get('media.video.maxSeconds') ?? 30,
-    },
-    otpChannels: {
-      email: all.get('flags.otp.email') ?? true,
-      sms: all.get('flags.otp.sms') ?? false,
-      whatsapp: all.get('flags.otp.whatsapp') ?? false,
-    },
+    mediaLimits: { maxPhotos: all.get('media.maxPhotos') ?? 10, photoMaxMB: all.get('media.photo.maxMB') ?? 8, videoMaxMB: all.get('media.video.maxMB') ?? 15, videoMaxSeconds: all.get('media.video.maxSeconds') ?? 30 },
+    otpChannels: { email: all.get('flags.otp.email') ?? true, sms: all.get('flags.otp.sms') ?? false, whatsapp: all.get('flags.otp.whatsapp') ?? false },
     currencies: all.get('currencies.enabled') ?? ['SDG', 'USD'],
     minVersion: all.get('app.minVersion') ?? { ios: '1.0.0', android: '1.0.0' },
     maintenance: all.get('app.maintenance') ?? { enabled: false },
     exchangeRates: Object.values(latestRates),
     contactSupport: all.get('contact.support') ?? {},
-    pendingLegal: [],
+    pendingLegal,
   };
 
   const etag = `W/"${createHash('sha1').update(JSON.stringify(config)).digest('hex').slice(0, 16)}"`;

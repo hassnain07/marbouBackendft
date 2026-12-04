@@ -6,12 +6,15 @@ import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import { randomUUID } from 'crypto';
 import { env } from './config/env';
-import { errorMiddleware } from './shared/errors';
+import { requireAuth } from './shared/auth';
+import { errorMiddleware, setErrorRecorder } from './shared/errors';
+import { recordError } from './modules/admin/dashboard';
 import { normalLimiter } from './shared/rateLimit';
 import { settings } from './shared/settings';
 import { authRouter } from './modules/auth/routes';
 import { usersRouter } from './modules/users/routes';
 import { adminRouter } from './modules/admin/routes';
+import { adminSlice5Router } from './modules/admin/slice5.routes';
 import { catalogRouter } from './modules/catalog/routes';
 import { mediaRouter } from './modules/media/routes';
 import { listingsRouter } from './modules/listings/routes';
@@ -23,6 +26,10 @@ import { appointmentsRouter } from './modules/bookings/appointments.routes';
 import { hotelsRouter } from './modules/bookings/hotels.routes';
 import { jobsRouter } from './modules/jobs/routes';
 import { businessRouter } from './modules/business/routes';
+import { trustRouter } from './modules/trust/routes';
+import { paymentsRouter } from './modules/payments/routes';
+import { accountRouter } from './modules/account/routes';
+import { seoRouter } from './modules/seo/routes';
 import { storage } from './shared/storage';
 import { db } from './shared/db';
 import { generateOpenApiSpec } from './shared/openapi';
@@ -35,6 +42,9 @@ const ADMIN_PATHS = ['/api/v1/admin'];
 
 export function createApp() {
   const app = express();
+
+  // Wire 5xx recorder for system health
+  setErrorRecorder(recordError);
 
   // Trust proxy
   if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
@@ -155,6 +165,7 @@ export function createApp() {
   app.use('/api/v1', authRouter);
   app.use('/api/v1', usersRouter);
   app.use('/api/v1', adminRouter);
+  app.use('/api/v1', adminSlice5Router);
   app.use('/api/v1', mediaRouter);
   app.use('/api/v1', listingsRouter);
   app.use('/api/v1', searchRouter);
@@ -165,6 +176,19 @@ export function createApp() {
   app.use('/api/v1', hotelsRouter);
   app.use('/api/v1', jobsRouter);
   app.use('/api/v1', businessRouter);
+  app.use('/api/v1', trustRouter);
+  app.use('/api/v1', paymentsRouter);
+  app.use('/api/v1', accountRouter);
+  // Export endpoint needs requireAuth middleware (not via defineRoute)
+  app.post('/api/v1/me/export', requireAuth, async (req, res, next) => {
+    try {
+      const { exportUserData } = await import('./modules/account/service');
+      await exportUserData((req as typeof req & { user: { id: string } }).user.id, res);
+    } catch (e) { next(e); }
+  });
+
+  // ─── SEO routes (root level, no /api/v1 prefix) ────────────────────────────
+  app.use('/', seoRouter);
 
   // ─── OpenAPI (generated from registry at runtime) ───────────────────────────
   let cachedSpec: ReturnType<typeof generateOpenApiSpec> | null = null;

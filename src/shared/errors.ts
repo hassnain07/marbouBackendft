@@ -4,6 +4,10 @@ import { Prisma } from '@prisma/client';
 import multer from 'multer';
 import { getMessage } from './messages';
 
+let _recordError: (() => void) | null = null;
+export function setErrorRecorder(fn: () => void) { _recordError = fn; }
+function recordError() { _recordError?.(); }
+
 export class AppError extends Error {
   constructor(
     public status: number,
@@ -80,6 +84,7 @@ export function errorMiddleware(
   }
 
   console.error('Unhandled error:', err);
+  recordError();
   res.status(500).json({
     error: {
       code: 'INTERNAL_ERROR',

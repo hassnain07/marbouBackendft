@@ -423,6 +423,10 @@ export async function socialLogin(input: {
   if (existing) {
     const user = existing.user;
     if (user.status === 'SUSPENDED') throw E.forbidden('ACCOUNT_SUSPENDED');
+    // Blacklist check: EMAIL and DEVICE
+    const { checkBlacklist } = await import('../trust/moderation');
+    if (profile.email && await checkBlacklist('EMAIL', profile.email)) throw E.forbidden('ACCOUNT_BLOCKED');
+    if (input.device.id && await checkBlacklist('DEVICE', input.device.id)) throw E.forbidden('ACCOUNT_BLOCKED');
     if (user.status === 'DEACTIVATED') {
       await db.user.update({ where: { id: user.id }, data: { status: 'ACTIVE', deactivatedAt: null } });
     }
@@ -435,6 +439,10 @@ export async function socialLogin(input: {
     if (byEmail) {
       // B06: reject SUSPENDED on link path
       if (byEmail.status === 'SUSPENDED') throw E.forbidden('ACCOUNT_SUSPENDED');
+      // Blacklist check
+      const { checkBlacklist } = await import('../trust/moderation');
+      if (await checkBlacklist('EMAIL', profile.email)) throw E.forbidden('ACCOUNT_BLOCKED');
+      if (input.device.id && await checkBlacklist('DEVICE', input.device.id)) throw E.forbidden('ACCOUNT_BLOCKED');
       // B06: pre-registration takeover protection — if existing account email not verified, verify it now
       const updates: Record<string, unknown> = {};
       if (!byEmail.emailVerifiedAt) {

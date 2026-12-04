@@ -785,6 +785,7 @@ model CvBuildRequest {
   status           String    @default("PENDING")
   assignedTo       String?
   deliveredMediaId String?
+  deliveredAt      DateTime?
   revisionNote     String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -837,5 +838,181 @@ model BusinessStaff {
 
   @@unique([businessId, email])
   @@index([businessId])
+  @@index([userId])
+}
+
+// ─── Slice 5: Trust + Admin + Content ────────────────────────────────────────
+
+model Report {
+  id          String    @id @default(uuid())
+  reporterId  String
+  targetType  String
+  targetId    String
+  reason      String
+  note        String?
+  status      String    @default("OPEN")
+  priority    Int       @default(0)
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status, priority(sort: Desc)])
+  @@index([targetType, targetId])
+}
+
+model ModerationAction {
+  id              String    @id @default(uuid())
+  adminId         String?
+  targetType      String
+  targetId        String
+  action          String
+  reasonCode      String
+  note            String?
+  createdAt       DateTime  @default(now())
+  appealMessage   String?
+  appealStatus    String?
+  appealAt        DateTime?
+  appealDecidedBy String?
+  appealNote      String?
+
+  @@index([targetType, targetId])
+}
+
+model Blacklist {
+  id        String   @id @default(uuid())
+  type      String
+  value     String
+  note      String?
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@unique([type, value])
+}
+
+model Review {
+  id         String    @id @default(uuid())
+  reviewerId String
+  subjectId  String
+  context    String
+  contextRef String
+  rating     Int
+  body       String?
+  status     String    @default("VISIBLE")
+  reply      String?
+  repliedAt  DateTime?
+  hiddenBy   String?
+  createdAt  DateTime  @default(now())
+
+  @@unique([reviewerId, context, contextRef])
+  @@index([subjectId, status])
+}
+
+model ContentBlock {
+  id        String    @id @default(uuid())
+  type      String
+  slug      String
+  titleAr   String
+  titleEn   String
+  bodyAr    String?
+  bodyEn    String?
+  data      Json      @default("{}")
+  startsAt  DateTime?
+  endsAt    DateTime?
+  order     Int       @default(0)
+  published Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([type, slug])
+  @@index([type, published])
+}
+
+model LegalDocumentVersion {
+  id                 String    @id @default(uuid())
+  type               String
+  version            Int
+  titleAr            String
+  titleEn            String
+  bodyAr             String
+  bodyEn             String
+  effectiveAt        DateTime
+  requiresAcceptance Boolean   @default(false)
+  createdBy          String
+  createdAt          DateTime  @default(now())
+
+  acceptances        LegalAcceptance[]
+
+  @@unique([type, version])
+  @@index([type, effectiveAt(sort: Desc)])
+}
+
+model LegalAcceptance {
+  id         String               @id @default(uuid())
+  userId     String
+  documentId String
+  acceptedAt DateTime             @default(now())
+
+  document   LegalDocumentVersion @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, documentId])
+}
+
+model SupportTicket {
+  id         String   @id @default(uuid())
+  userId     String?
+  email      String?
+  subject    String
+  category   String?
+  status     String   @default("OPEN")
+  assignedTo String?
+  messages   Json     @default("[]")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Broadcast {
+  id          String    @id @default(uuid())
+  titleAr     String
+  titleEn     String
+  bodyAr      String
+  bodyEn      String
+  audience    Json      @default("{}")
+  scheduledAt DateTime?
+  status      String    @default("DRAFT")
+  sentAt      DateTime?
+  stats       Json      @default("{}")
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  @@index([status, scheduledAt])
+}
+
+model Payment {
+  id             String    @id @default(uuid())
+  userId         String
+  purpose        String
+  refId          String?
+  amount         Decimal   @db.Decimal(18, 2)
+  currency       String
+  method         String    @default("BANKAK")
+  reference      String
+  receiptMediaId String?
+  receiptHash    String?
+  state          String    @default("PENDING")
+  reason         String?
+  note           String?
+  decidedBy      String?
+  decidedAt      DateTime?
+  flags          String[]  @default([])
+  invoiceNo      Int?      @unique
+  refOf          String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([userId, reference])
+  @@index([reference])
+  @@index([state, createdAt(sort: Desc)])
   @@index([userId])
 }

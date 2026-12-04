@@ -81,6 +81,22 @@ File 03 (Fast-Track Simplification) overrides 01 and 02 where they conflict.
 | `promoteToIndex` flag kept but no dynamic `CREATE INDEX` | File 03 §1 cut #6: one GIN index on `dynamicAttributes` |
 | Frontend audit pending | Frontend repo not available; route shapes follow arch §10 catalogue |
 
+## Slice 5 — Trust + Admin + Content
+
+| Deviation | Reason |
+|---|---|
+| No `Appeal` table — appeal columns live on `ModerationAction` | File 03 §2: no Appeal table |
+| No `FraudSignal` table — fraud computed on demand from existing rows | File 03 §2: no FraudSignal table |
+| No `DataExport` table — export streamed in-request, rate-limited by in-memory map | File 03 §2: computed on demand |
+| No `JobRun` table — cron runs logged via pino + in-memory `lastRunMap` in dashboard.ts | File 03 §2: pino logs sufficient |
+| Refunds not built — `Payment.refOf` column exists but no refund endpoint | File 03 §5: flag OFF at launch |
+| Admin-sessions endpoints omitted — admin tokens are stateless JWTs revoked via `tokenVersion` | File 03 §2 |
+| Scheduled CSV reports (`?format=csv`) on analytics endpoints deferred | Deferred to post-launch |
+| Country-settings CRUD deferred — `countryCode` is a static default `SD` | Sudan-only launch |
+| GeoUsage table deferred — map usage tracked via AnalyticsEvent | File 03 §2 |
+| Re-auth (OTP/password) for `/me/export` and `/me/deletion/request` uses `requireVerifiedEmail` only | No test coverage required per contract; full re-auth deferred |
+| KEYWORD blacklist enforced in listing scan and reviews only — chat `sendMessage` check deferred | Low risk at launch |
+
 ## Security / Auth
 
 | Deviation | Reason |

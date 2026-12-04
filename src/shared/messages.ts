@@ -235,10 +235,46 @@ const MESSAGES: Record<string, LangMap> = {
   'notif.listing_unavailable': { ar: 'إعلان في مفضلتك لم يعد متاحاً', en: 'A favorited listing is no longer available' },
   'notif.listing_unavailable.body': { ar: '"{title}" أصبح غير متاح', en: '"{title}" is no longer available' },
 
+  // Slice 5 error codes
+  CANNOT_REPORT_SELF: { ar: 'لا يمكنك الإبلاغ عن نفسك', en: 'Cannot report yourself' },
+  ALREADY_REPORTED: { ar: 'لقد أبلغت عن هذا المحتوى من قبل', en: 'Already reported' },
+  ALREADY_APPEALED: { ar: 'لقد قدمت طعناً من قبل', en: 'Already appealed' },
+  NOT_QUALIFIED: { ar: 'غير مؤهل لكتابة تقييم', en: 'Not qualified to review' },
+  ALREADY_REVIEWED: { ar: 'لقد قيّمت هذا المحتوى من قبل', en: 'Already reviewed' },
+  ACCOUNT_BLOCKED: { ar: 'هذا الحساب محظور', en: 'Account is blocked' },
+  MEDIA_BLOCKED: { ar: 'هذه الصورة محظورة', en: 'Media is blocked' },
+  INVALID_STATE: { ar: 'الحالة الحالية لا تسمح بهذا الإجراء', en: 'Invalid state for this action' },
+  PLACE_IN_USE: { ar: 'المنطقة مستخدمة ولا يمكن حذفها', en: 'Place is in use and cannot be deleted' },
+  EXPORT_RATE_LIMIT: { ar: 'يمكنك طلب تصدير البيانات مرة واحدة فقط في الساعة', en: 'Data export rate limit exceeded' },
+  ENGINE_DISABLED: { ar: 'هذه الميزة غير متاحة حالياً', en: 'This engine is not enabled' },
+
+  // Slice 5 notification templates
+  'notif.report_received': { ar: 'تم استلام بلاغك', en: 'Report received' },
+  'notif.report_received.body': { ar: 'شكراً، سنراجع البلاغ قريباً', en: 'Thank you, we will review your report soon' },
+  'notif.account_restored': { ar: 'تم استعادة حسابك', en: 'Account restored' },
+  'notif.account_restored.body': { ar: 'تم رفع الإيقاف عن حسابك', en: 'Your account suspension has been lifted' },
+  'notif.verification_approved': { ar: 'تم قبول طلب التحقق', en: 'Verification approved' },
+  'notif.verification_approved.body': { ar: 'تم التحقق من هويتك بنجاح', en: 'Your identity has been verified' },
+  'notif.verification_rejected': { ar: 'تم رفض طلب التحقق', en: 'Verification rejected' },
+  'notif.verification_rejected.body': { ar: 'تم رفض طلب التحقق: {reason}', en: 'Verification rejected: {reason}' },
+  'notif.payment_approved': { ar: 'تم قبول الدفع', en: 'Payment approved' },
+  'notif.payment_approved.body': { ar: 'تم قبول دفعتك لـ {purpose}', en: 'Your payment for {purpose} was approved' },
+  'notif.payment_rejected': { ar: 'تم رفض الدفع', en: 'Payment rejected' },
+  'notif.payment_rejected.body': { ar: 'تم رفض دفعتك: {reason}', en: 'Your payment was rejected: {reason}' },
+  'notif.broadcast': { ar: 'رسالة من مربو', en: 'Message from MARBOU' },
+  'notif.broadcast.body': { ar: 'لديك رسالة جديدة', en: 'You have a new message' },
+  'notif.review_received': { ar: 'تقييم جديد', en: 'New review' },
+  'notif.review_received.body': { ar: 'حصلت على تقييم {rating} نجوم', en: 'You received a {rating}-star review' },
+  'notif.review_reply': { ar: 'رد على تقييمك', en: 'Reply to your review' },
+  'notif.review_reply.body': { ar: 'رد صاحب الإعلان على تقييمك', en: 'The seller replied to your review' },
+  'notif.appeal_decided': { ar: 'تم البت في طعنك', en: 'Appeal decided' },
+  'notif.appeal_decided.body': { ar: 'قرار الطعن: {decision}', en: 'Appeal decision: {decision}' },
+
   // OTP email templates
   OTP_EMAIL_SUBJECT_REGISTER: { ar: 'رمز التحقق من مربو', en: 'Your MARBOU verification code' },
   OTP_EMAIL_SUBJECT_RESET: { ar: 'إعادة تعيين كلمة المرور - مربو', en: 'Reset your MARBOU password' },
   OTP_EMAIL_SUBJECT_CHANGE_EMAIL: { ar: 'تأكيد البريد الإلكتروني الجديد - مربو', en: 'Confirm your new email - MARBOU' },
+  OTP_EMAIL_SUBJECT_DELETE_ACCOUNT: { ar: 'تأكيد حذف الحساب - مربو', en: 'Confirm account deletion - MARBOU' },
 };
 
 export function getMessage(code: string, lang: 'ar' | 'en'): string | undefined {

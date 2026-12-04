@@ -79,6 +79,16 @@ export async function scanListing(listingId: string): Promise<void> {
     signals.push({ signal: 'PHONE_IN_TEXT', weight: 40 });
   }
 
+  // Blacklisted contact phone
+  try {
+    const { checkBlacklist } = await import('../trust/moderation');
+    const phone = (listing as unknown as { verifiedPhone?: string }).verifiedPhone
+      ?? (listing.contactOptions as Record<string, unknown> | null)?.phone as string | undefined;
+    if (phone && await checkBlacklist('PHONE', phone)) {
+      signals.push({ signal: 'BLACKLISTED_CONTACT', weight: 50 });
+    }
+  } catch { /* ignore */ }
+
   // Duplicate text (same owner, pg_trgm)
   try {
     const dupThreshold = await settings.get<number>('dup.textSimilarity', 0.85);
