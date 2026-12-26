@@ -72,10 +72,18 @@ export async function register(input: {
   fullName: string;
   phone?: string;
   language?: string;
+  ip?: string;
+  device?: { id?: string; name?: string; os?: string };
 }) {
   const email = input.email.toLowerCase().trim();
   const existing = await db.user.findUnique({ where: { email } });
   if (existing) throw E.conflict('EMAIL_TAKEN');
+
+  // Blacklist: blocked emails may not register
+  const { checkBlacklist } = await import('../trust/moderation');
+  if (await checkBlacklist('EMAIL', email)) throw E.forbidden('ACCOUNT_BLOCKED');
+  // Blacklisted devices may not register either
+  if (input.device?.id && await checkBlacklist('DEVICE', input.device.id)) throw E.forbidden('ACCOUNT_BLOCKED');
 
   validatePassword(input.password);
   const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
@@ -324,9 +332,22 @@ export async function login(input: {
     throw E.forbidden('ACCOUNT_SUSPENDED');
   }
 
+  // Blacklist: blocked emails (and devices) may never log in
+  {
+    const { checkBlacklist } = await import('../trust/moderation');
+    if (await checkBlacklist('EMAIL', email)) throw E.forbidden('ACCOUNT_BLOCKED');
+    if (input.device?.id && await checkBlacklist('DEVICE', input.device.id)) throw E.forbidden('ACCOUNT_BLOCKED');
+  }
+
   // Reactivate deactivated accounts
   if (user.status === 'DEACTIVATED') {
     await db.user.update({ where: { id: user.id }, data: { status: 'ACTIVE', deactivatedAt: null } });
+    // Restore only the listings hidden by the deactivation itself — moderator-hidden
+    // listings keep their own statusReason and stay hidden.
+    await db.listing.updateMany({
+      where: { ownerId: user.id, status: 'HIDDEN', statusReason: 'DEACTIVATED', deletedAt: null },
+      data: { status: 'ACTIVE', statusReason: null },
+    });
   }
 
   await recordLoginEvent({ userId: user.id, email, outcome: 'SUCCESS', ip: input.ip, device: input.device });
@@ -541,6 +562,9 @@ export async function requestEmailChange(userId: string, newEmail: string, lang:
   if (user.email === email) throw E.badRequest('SAME_EMAIL');
   const taken = await db.user.findUnique({ where: { email } });
   if (taken) throw E.conflict('EMAIL_TAKEN');
+  // Blacklisted emails can never become account emails
+  const { checkBlacklist } = await import('../trust/moderation');
+  if (await checkBlacklist('EMAIL', email)) throw E.forbidden('ACCOUNT_BLOCKED');
   return requestOtp({ email, purpose: 'CHANGE_EMAIL', channel: 'EMAIL', userId, lang });
 }
 
@@ -594,6 +618,9 @@ export async function listLoginEvents(userId: string) {
 
 export async function updatePhone(userId: string, phone: string): Promise<void> {
   const normalised = validatePhone(phone);
+  // Blacklisted phone numbers may not be attached to accounts
+  const { checkBlacklist } = await import('../trust/moderation');
+  if (await checkBlacklist('PHONE', normalised)) throw E.forbidden('ACCOUNT_BLOCKED');
   // Never alter verifiedPhone (B09)
   await db.user.update({ where: { id: userId }, data: { phone: normalised } });
 }

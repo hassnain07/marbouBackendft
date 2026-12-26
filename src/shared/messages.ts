@@ -244,6 +244,8 @@ const MESSAGES: Record<string, LangMap> = {
   ACCOUNT_BLOCKED: { ar: 'هذا الحساب محظور', en: 'Account is blocked' },
   MEDIA_BLOCKED: { ar: 'هذه الصورة محظورة', en: 'Media is blocked' },
   INVALID_STATE: { ar: 'الحالة الحالية لا تسمح بهذا الإجراء', en: 'Invalid state for this action' },
+  REPLY_EXISTS: { ar: 'تم الرد على هذا التقييم من قبل', en: 'This review already has a reply' },
+  CANNOT_SANCTION_SELF: { ar: 'لا يمكنك اتخاذ إجراء ضد نفسك', en: 'Cannot sanction yourself' },
   PLACE_IN_USE: { ar: 'المنطقة مستخدمة ولا يمكن حذفها', en: 'Place is in use and cannot be deleted' },
   EXPORT_RATE_LIMIT: { ar: 'يمكنك طلب تصدير البيانات مرة واحدة فقط في الساعة', en: 'Data export rate limit exceeded' },
   ENGINE_DISABLED: { ar: 'هذه الميزة غير متاحة حالياً', en: 'This engine is not enabled' },
@@ -269,6 +271,8 @@ const MESSAGES: Record<string, LangMap> = {
   'notif.review_reply.body': { ar: 'رد صاحب الإعلان على تقييمك', en: 'The seller replied to your review' },
   'notif.appeal_decided': { ar: 'تم البت في طعنك', en: 'Appeal decided' },
   'notif.appeal_decided.body': { ar: 'قرار الطعن: {decision}', en: 'Appeal decision: {decision}' },
+  'notif.support_reply': { ar: 'رد من الدعم', en: 'Support reply' },
+  'notif.support_reply.body': { ar: 'قام فريق الدعم بالرد على تذكرتك', en: 'Our support team replied to your ticket' },
 
   // OTP email templates
   OTP_EMAIL_SUBJECT_REGISTER: { ar: 'رمز التحقق من مربو', en: 'Your MARBOU verification code' },

@@ -2,6 +2,7 @@ import { db } from '../../shared/db';
 import { E } from '../../shared/errors';
 import { settings } from '../../shared/settings';
 import { cleanText } from '../listings/create';
+import { isReviewEligible } from '../bookings/review';
 import { paginate, decodeCursor } from '../../shared/pagination';
 import { notify } from '../../shared/notify';
 
@@ -41,22 +42,13 @@ export async function assertQualifying(
     return isUser ? booking.providerId : booking.userId!;
   }
 
-  if (context === 'APPOINTMENT') {
+  if (context === 'APPOINTMENT' || context === 'HOTEL_INQUIRY') {
+    // Eligibility is centralized in bookings/review.ts (confirmed, or undisputed past the window)
     const booking = await db.booking.findUnique({ where: { id: contextRef } });
-    if (!booking || booking.kind !== 'APPOINTMENT') throw E.rule('NOT_QUALIFIED');
-    const details = booking.details as Record<string, unknown>;
-    if (!details.isReviewEligible) throw E.rule('NOT_QUALIFIED');
-    const isUser = booking.userId === reviewerId;
-    const isProvider = booking.providerId === reviewerId;
-    if (!isUser && !isProvider) throw E.rule('NOT_QUALIFIED');
-    return isUser ? booking.providerId : booking.userId!;
-  }
-
-  if (context === 'HOTEL_INQUIRY') {
-    const booking = await db.booking.findUnique({ where: { id: contextRef } });
-    if (!booking || booking.kind !== 'HOTEL') throw E.rule('NOT_QUALIFIED');
-    const details = booking.details as Record<string, unknown>;
-    if (!details.isReviewEligible) throw E.rule('NOT_QUALIFIED');
+    if (!booking) throw E.rule('NOT_QUALIFIED');
+    if (context === 'APPOINTMENT' && booking.kind !== 'APPOINTMENT') throw E.rule('NOT_QUALIFIED');
+    if (context === 'HOTEL_INQUIRY' && booking.kind !== 'INQUIRY') throw E.rule('NOT_QUALIFIED');
+    if (!isReviewEligible(booking)) throw E.rule('NOT_QUALIFIED');
     const isUser = booking.userId === reviewerId;
     const isProvider = booking.providerId === reviewerId;
     if (!isUser && !isProvider) throw E.rule('NOT_QUALIFIED');
@@ -77,30 +69,38 @@ export async function createReview(reviewerId: string, input: {
 
   const body = input.body ? cleanText(input.body).slice(0, 1000) : undefined;
 
-  // Check blacklisted keywords in body
+  // Check blacklisted keywords in body (settings + admin blacklist entries)
   if (body) {
     const banned = await settings.get<string[]>('moderation.bannedKeywords', []);
+    const keywordEntries = await db.blacklist.findMany({ where: { type: 'KEYWORD' }, select: { value: true } });
     const lower = body.toLowerCase();
-    for (const kw of banned) {
-      if (lower.includes(kw.toLowerCase())) throw E.rule('NOT_QUALIFIED');
+    for (const kw of [...banned, ...keywordEntries.map((k) => k.value)]) {
+      if (kw && lower.includes(kw.toLowerCase())) throw E.rule('MESSAGE_BLOCKED');
     }
   }
 
-  const review = await db.$transaction(async (tx) => {
-    const r = await tx.review.create({
-      data: {
-        reviewerId,
-        subjectId,
-        context: input.context,
-        contextRef: input.contextRef,
-        rating: input.rating,
-        body,
-        status: 'VISIBLE',
-      },
+  let review;
+  try {
+    review = await db.$transaction(async (tx) => {
+      const r = await tx.review.create({
+        data: {
+          reviewerId,
+          subjectId,
+          context: input.context,
+          contextRef: input.contextRef,
+          rating: input.rating,
+          body,
+          status: 'VISIBLE',
+        },
+      });
+      await _recomputeRating(tx, subjectId);
+      return r;
     });
-    await _recomputeRating(tx, subjectId);
-    return r;
-  });
+  } catch (err: unknown) {
+    // Unique(reviewerId, context, contextRef) — parallel duplicates are a domain conflict
+    if ((err as { code?: string }).code === 'P2002') throw E.conflict('ALREADY_REVIEWED');
+    throw err;
+  }
 
   await notify(subjectId, 'review_received', { rating: input.rating }, {
     dedupeKey: `rv:${review.id}`,
@@ -113,7 +113,7 @@ export async function createReview(reviewerId: string, input: {
 export async function replyToReview(reviewId: string, subjectId: string, reply: string) {
   const review = await db.review.findUnique({ where: { id: reviewId } });
   if (!review || review.subjectId !== subjectId) throw E.notFound();
-  if (review.reply) throw E.conflict('ALREADY_REVIEWED');
+  if (review.reply) throw E.conflict('REPLY_EXISTS');
   const cleaned = cleanText(reply).slice(0, 1000);
   await db.review.update({ where: { id: reviewId }, data: { reply: cleaned, repliedAt: new Date() } });
   await notify(review.reviewerId, 'review_reply', {}, {
@@ -160,6 +160,10 @@ export async function getMyReviews(userId: string, role: 'given' | 'received', c
     orderBy: { createdAt: 'desc' },
     skip: offset,
     take: limit + 1,
+    select: {
+      id: true, context: true, contextRef: true, rating: true,
+      body: true, reply: true, repliedAt: true, status: true, createdAt: true,
+    },
   });
   return paginate(reviews, limit, offset);
 }

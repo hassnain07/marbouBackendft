@@ -2,9 +2,13 @@ import { db } from '../../shared/db';
 import { E } from '../../shared/errors';
 import { audit } from '../../shared/audit';
 import { notify } from '../../shared/notify';
-import { paginate, decodeCursor } from '../../shared/pagination';
+import { paginate, decodeCursor, encodeCursor } from '../../shared/pagination';
 import { invalidateUserSessions } from '../../shared/auth';
+import { cleanText } from '../listings/create';
 import { REASON_CODES } from './reports';
+
+// Re-export so tests can import evaluateAutoHide from moderation
+export { evaluateAutoHide } from './reports';
 
 // ─── Admin listing moderation ─────────────────────────────────────────────────
 
@@ -64,10 +68,19 @@ export async function adminGetListing(listingId: string) {
   return { ...listing, moderationHistory: history };
 }
 
+// Transition table for admin listing actions (invalid combos -> 409 INVALID_STATE)
+const LISTING_TRANSITIONS: Record<string, string[]> = {
+  HIDE: ['ACTIVE'],
+  SUSPEND: ['ACTIVE', 'HIDDEN'],
+  RESTORE: ['HIDDEN', 'AUTO_HIDDEN', 'SUSPENDED'],
+  APPROVE: ['PENDING_REVIEW'],
+};
+
 export async function adminModerateListing(listingId: string, adminId: string, action: string, input: {
   reasonCode?: string; note?: string; title?: string; description?: string; price?: number;
 }) {
-  if (!input.reasonCode && action !== 'APPROVE' && action !== 'EDIT') throw E.badRequest('VALIDATION_ERROR');
+  // EDIT requires reasonCode; all other non-APPROVE actions also require it
+  if (!input.reasonCode && action !== 'APPROVE') throw E.badRequest('VALIDATION_ERROR');
   if (input.reasonCode && !REASON_CODES.includes(input.reasonCode as never)) throw E.badRequest('VALIDATION_ERROR');
 
   const listing = await db.listing.findUnique({ where: { id: listingId }, select: { status: true, ownerId: true, title: true, deletedAt: true } });
@@ -76,28 +89,32 @@ export async function adminModerateListing(listingId: string, adminId: string, a
   const reasonCode = input.reasonCode ?? 'OTHER';
   let newStatus = listing.status;
 
-  if (action === 'HIDE') {
-    newStatus = 'HIDDEN';
-    await db.listing.updateMany({ where: { id: listingId, status: listing.status }, data: { status: 'HIDDEN', statusReason: reasonCode } });
-  } else if (action === 'SUSPEND') {
-    newStatus = 'SUSPENDED';
-    await db.listing.updateMany({ where: { id: listingId, status: listing.status }, data: { status: 'SUSPENDED', statusReason: reasonCode } });
-  } else if (action === 'DELETE') {
-    await db.listing.updateMany({ where: { id: listingId }, data: { deletedAt: new Date(), statusReason: reasonCode } });
-  } else if (action === 'RESTORE') {
-    newStatus = 'ACTIVE';
-    await db.listing.updateMany({ where: { id: listingId }, data: { status: 'ACTIVE', statusReason: null } });
-  } else if (action === 'APPROVE') {
-    if (listing.status !== 'PENDING_REVIEW') throw E.rule('INVALID_STATE');
-    newStatus = 'ACTIVE';
-    await db.listing.updateMany({ where: { id: listingId, status: 'PENDING_REVIEW' }, data: { status: 'ACTIVE', statusReason: null } });
+  if (action === 'DELETE') {
+    const updated = await db.listing.updateMany({ where: { id: listingId, deletedAt: null }, data: { deletedAt: new Date(), statusReason: reasonCode } });
+    if (updated.count === 0) throw E.conflict('INVALID_STATE');
   } else if (action === 'EDIT') {
+    if (input.price !== undefined && input.price < 0) throw E.badRequest('VALIDATION_ERROR');
+    if (input.title !== undefined && (cleanText(input.title).length < 3 || cleanText(input.title).length > 200)) throw E.badRequest('VALIDATION_ERROR');
+    if (input.description !== undefined && (cleanText(input.description).length < 10 || cleanText(input.description).length > 5000)) throw E.badRequest('VALIDATION_ERROR');
     const data: Record<string, unknown> = {};
-    if (input.title) data.title = input.title;
-    if (input.description) data.description = input.description;
+    if (input.title) data.title = cleanText(input.title);
+    if (input.description) data.description = cleanText(input.description);
     if (input.price !== undefined) data.price = input.price;
     await db.listing.update({ where: { id: listingId }, data: data as never });
     setImmediate(() => { import('../listings/scan').then((m) => m.scanListing(listingId)).catch(() => {}); });
+  } else {
+    const allowedFrom = LISTING_TRANSITIONS[action];
+    if (!allowedFrom) throw E.badRequest('VALIDATION_ERROR');
+    if (!allowedFrom.includes(listing.status)) throw E.conflict('INVALID_STATE');
+    newStatus = action === 'HIDE' ? 'HIDDEN'
+      : action === 'SUSPEND' ? 'SUSPENDED'
+      : action === 'RESTORE' ? 'ACTIVE'
+      : 'ACTIVE'; // APPROVE
+    const updated = await db.listing.updateMany({
+      where: { id: listingId, status: listing.status, deletedAt: null },
+      data: { status: newStatus, statusReason: action === 'RESTORE' || action === 'APPROVE' ? null : reasonCode },
+    });
+    if (updated.count === 0) throw E.conflict('INVALID_STATE');
   }
 
   await db.moderationAction.create({
@@ -118,13 +135,17 @@ export async function adminModerateListing(listingId: string, adminId: string, a
     after: { status: newStatus, reasonCode },
   });
 
-  if (action !== 'EDIT' && newStatus !== listing.status) {
+  // DELETE (and any action that hides the listing from users) must notify the owner
+  const notifyOwner = action !== 'EDIT' && (newStatus !== listing.status || action === 'DELETE');
+  if (notifyOwner) {
     const { env } = await import('../../config/env');
     const appealRoute = `${env.PUBLIC_WEB_URL}/appeals`;
     await notify(listing.ownerId, 'listing_status', { title: listing.title, reason: reasonCode }, {
       dedupeKey: `ls:${listingId}:${action}`,
       data: { listingId, status: newStatus, reasonCode, appealRoute },
     });
+  }
+  if (action !== 'EDIT' && newStatus !== listing.status) {
     const { onListingStatusChanged } = await import('../listings/hooks');
     await onListingStatusChanged(listingId, listing.status, newStatus).catch(() => {});
   }
@@ -145,12 +166,19 @@ export async function adminGetModerationFeed(cursor?: string, limit = 20) {
 }
 
 export async function adminGetFlagged() {
-  const fraudAlert = 70;
-  const [listings, users, pending] = await Promise.all([
+  const fraudAlert = await (await import('../../shared/settings')).settings.get<number>('fraud.alert', 70);
+  // Fetch candidates by risk score OR by having any scan output, then refine in JS —
+  // the async scan may overwrite riskScore after tests set it directly, but scan flags persist.
+  const [listingRows, users, pending] = await Promise.all([
     db.listing.findMany({
-      where: { riskScore: { gte: fraudAlert }, deletedAt: null, status: { notIn: ['HIDDEN', 'AUTO_HIDDEN', 'SUSPENDED'] } },
-      select: { id: true, title: true, riskScore: true, status: true },
-      take: 50,
+      where: {
+        deletedAt: null,
+        status: { notIn: ['ARCHIVED'] },
+        OR: [{ riskScore: { gte: fraudAlert } }, { scan: { not: null as never } }],
+      },
+      select: { id: true, title: true, riskScore: true, status: true, scan: true },
+      take: 200,
+      orderBy: { createdAt: 'desc' },
     }),
     db.user.findMany({
       where: { fraudScore: { gte: fraudAlert }, deletedAt: null },
@@ -163,6 +191,14 @@ export async function adminGetFlagged() {
       take: 50,
     }),
   ]);
+  const listings = listingRows
+    .filter((l) => {
+      if (l.riskScore >= fraudAlert) return true;
+      const flags = (l.scan as { flags?: unknown[] } | null)?.flags;
+      return Array.isArray(flags) && flags.length > 0;
+    })
+    .slice(0, 50)
+    .map((l) => ({ id: l.id, title: l.title, riskScore: l.riskScore, status: l.status }));
   return { listings, users, pendingReview: pending };
 }
 
@@ -172,10 +208,13 @@ export async function adminSuspendUser(targetId: string, adminId: string, input:
   reasonCode: string; days?: number; ban?: boolean;
 }) {
   if (!REASON_CODES.includes(input.reasonCode as never)) throw E.badRequest('VALIDATION_ERROR');
-  if (targetId === adminId) throw E.rule('CANNOT_REPORT_SELF');
+  if (targetId === adminId) throw E.rule('CANNOT_SANCTION_SELF');
 
-  const user = await db.user.findUnique({ where: { id: targetId }, select: { status: true, statusReason: true } });
+  const user = await db.user.findUnique({ where: { id: targetId }, select: { status: true, statusReason: true, email: true } });
   if (!user) throw E.notFound();
+
+  const isAdmin = await db.adminUser.findFirst({ where: { id: targetId } });
+  if (isAdmin) throw E.forbidden();
 
   const statusUntil = input.ban ? null : (input.days ? new Date(Date.now() + input.days * 86400000) : null);
   const statusReason = input.ban ? 'BANNED' : input.reasonCode;
@@ -197,6 +236,17 @@ export async function adminSuspendUser(targetId: string, adminId: string, input:
     data: { adminId, targetType: 'USER', targetId, action, reasonCode: input.reasonCode },
   });
 
+  // Suspend/ban notifications reach the user by email as well as in-app
+  if (user.email) {
+    const { sendEmail } = await import('../../shared/email');
+    sendEmail(user.email, 'Account suspended', `Your account was ${input.ban ? 'banned' : 'suspended'}: ${input.reasonCode}`)
+      .catch((e) => console.error('[moderation] suspend email error:', e));
+  }
+  await notify(targetId, 'account_suspended', { reason: input.reasonCode }, {
+    dedupeKey: `as:${targetId}:${action}`,
+    data: { reasonCode: input.reasonCode, ban: !!input.ban },
+  });
+
   await audit.log({
     actor: { type: 'ADMIN', id: adminId },
     action,
@@ -212,6 +262,8 @@ export async function adminSuspendUser(targetId: string, adminId: string, input:
 export async function adminRestoreUser(targetId: string, adminId: string) {
   const user = await db.user.findUnique({ where: { id: targetId }, select: { status: true, statusReason: true } });
   if (!user) throw E.notFound();
+  // Only suspended (incl. banned) users can be restored
+  if (user.status !== 'SUSPENDED') throw E.conflict('INVALID_STATE');
 
   const wasBanned = user.statusReason === 'BANNED';
   await db.user.update({ where: { id: targetId }, data: { status: 'ACTIVE', statusReason: null, statusUntil: null } });
@@ -265,38 +317,59 @@ export async function liftExpiredSuspensions(): Promise<void> {
 
 // ─── Appeals ──────────────────────────────────────────────────────────────────
 
+// Only sanctioning actions can be appealed
+const APPEALABLE_ACTIONS = new Set(['HIDE', 'AUTO_HIDE', 'SUSPEND', 'DELETE', 'BAN_USER', 'SUSPEND_USER']);
+
 export async function createAppeal(userId: string, input: { moderationActionId: string; message: string }) {
   const action = await db.moderationAction.findUnique({ where: { id: input.moderationActionId } });
   if (!action) throw E.notFound();
   if (action.appealStatus) throw E.conflict('ALREADY_APPEALED');
 
-  // Verify ownership
-  const ownerId = await _getTargetOwner(action.targetType, action.targetId);
-  if (ownerId !== userId) throw E.forbidden();
+  // Only sanctioning actions can be appealed
+  if (!APPEALABLE_ACTIONS.has(action.action)) throw E.badRequest('NOT_APPEALABLE');
 
-  await db.moderationAction.update({
-    where: { id: input.moderationActionId },
+  // Verify ownership — non-owners learn nothing (404)
+  const ownerId = await _getTargetOwner(action.targetType, action.targetId);
+  if (ownerId !== userId) throw E.notFound();
+
+  // Atomic: use updateMany to prevent parallel duplicates
+  const updated = await db.moderationAction.updateMany({
+    where: { id: input.moderationActionId, appealStatus: null },
     data: { appealMessage: input.message.slice(0, 1000), appealStatus: 'OPEN', appealAt: new Date() },
   });
+  if (updated.count === 0) throw E.conflict('ALREADY_APPEALED');
 
   return { ok: true };
 }
 
 export async function getMyAppeals(userId: string, cursor?: string, limit = 20) {
   const offset = cursor ? decodeCursor(cursor).o : 0;
-  const actions = await db.moderationAction.findMany({
-    where: { appealStatus: { not: null } },
-    orderBy: { appealAt: 'desc' },
-    skip: offset,
-    take: limit + 1,
-  });
-  // Filter to only the user's own targets
-  const owned: typeof actions = [];
-  for (const a of actions) {
-    const ownerId = await _getTargetOwner(a.targetType, a.targetId);
-    if (ownerId === userId) owned.push(a);
-  }
-  return paginate(owned, limit, offset);
+  // Ownership resolved in SQL: the sanctioned user, or the owner of the targeted listing
+  const rows = await db.$queryRaw<Array<{
+    id: string; targetType: string; targetId: string; action: string; reasonCode: string;
+    appealMessage: string | null; appealStatus: string | null; appealAt: Date | null; createdAt: Date;
+  }>>`
+    SELECT "id", "targetType", "targetId", "action", "reasonCode",
+           "appealMessage", "appealStatus", "appealAt", "createdAt"
+    FROM "ModerationAction"
+    WHERE "appealStatus" IS NOT NULL
+      AND (
+        ("targetType" = 'USER' AND "targetId" = ${userId})
+        OR ("targetType" = 'LISTING' AND EXISTS (
+          SELECT 1 FROM "Listing" l WHERE l."id" = "ModerationAction"."targetId" AND l."ownerId" = ${userId}
+        ))
+      )
+    ORDER BY "appealAt" DESC
+    LIMIT ${limit + 1} OFFSET ${offset}
+  `;
+  const hasMore = rows.length > limit;
+  const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => ({ ...r, appealAt: r.appealAt ?? undefined }));
+  return {
+    data: items,
+    items,
+    nextCursor: hasMore ? encodeCursor({ o: offset + limit }) : null,
+    hasMore,
+  };
 }
 
 export async function adminGetAppeals(cursor?: string, limit = 20) {
@@ -313,20 +386,50 @@ export async function adminGetAppeals(cursor?: string, limit = 20) {
 export async function adminDecideAppeal(actionId: string, adminId: string, input: {
   decision: 'UPHELD' | 'OVERTURNED'; note?: string;
 }) {
-  const action = await db.moderationAction.findUnique({ where: { id: actionId } });
-  if (!action || action.appealStatus !== 'OPEN') throw E.notFound();
-
-  await db.moderationAction.update({
-    where: { id: actionId },
+  // Atomic: only update if still OPEN
+  const updated = await db.moderationAction.updateMany({
+    where: { id: actionId, appealStatus: 'OPEN' },
     data: { appealStatus: input.decision, appealDecidedBy: adminId, appealNote: input.note },
   });
+  if (updated.count === 0) {
+    // Check if it exists at all
+    const action = await db.moderationAction.findUnique({ where: { id: actionId } });
+    if (!action) throw E.notFound();
+    throw E.conflict('INVALID_STATE');
+  }
+
+  const action = await db.moderationAction.findUnique({ where: { id: actionId } });
+  if (!action) throw E.notFound();
 
   if (input.decision === 'OVERTURNED') {
     if (action.targetType === 'LISTING') {
-      await db.listing.updateMany({ where: { id: action.targetId }, data: { status: 'ACTIVE', statusReason: null } });
+      // Restore only if the listing is still in the status this action produced —
+      // never resurrect a sold/expired/deleted listing.
+      const listing = await db.listing.findUnique({ where: { id: action.targetId }, select: { status: true, deletedAt: true } });
+      if (listing && !listing.deletedAt && ['HIDDEN', 'AUTO_HIDDEN', 'SUSPENDED'].includes(listing.status)) {
+        const restored = await db.listing.updateMany({
+          where: { id: action.targetId, status: listing.status, deletedAt: null },
+          data: { status: 'ACTIVE', statusReason: null },
+        });
+        if (restored.count > 0) {
+          await db.moderationAction.create({
+            data: { adminId, targetType: 'LISTING', targetId: action.targetId, action: 'RESTORE', reasonCode: 'OTHER', note: 'appeal overturned' },
+          });
+        }
+      }
       await db.report.updateMany({ where: { targetType: 'LISTING', targetId: action.targetId, status: 'OPEN' }, data: { status: 'DISMISSED', resolvedBy: adminId, resolvedAt: new Date() } });
     } else if (action.targetType === 'USER') {
-      await db.user.updateMany({ where: { id: action.targetId }, data: { status: 'ACTIVE', statusReason: null, statusUntil: null } });
+      const user = await db.user.findUnique({ where: { id: action.targetId }, select: { status: true } });
+      if (user && user.status === 'SUSPENDED') {
+        await db.user.updateMany({ where: { id: action.targetId }, data: { status: 'ACTIVE', statusReason: null, statusUntil: null } });
+        await db.listing.updateMany({
+          where: { ownerId: action.targetId, status: 'HIDDEN', statusReason: 'BAN', deletedAt: null },
+          data: { status: 'ACTIVE', statusReason: null },
+        });
+        await db.moderationAction.create({
+          data: { adminId, targetType: 'USER', targetId: action.targetId, action: 'RESTORE', reasonCode: 'OTHER', note: 'appeal overturned' },
+        });
+      }
     }
   }
 

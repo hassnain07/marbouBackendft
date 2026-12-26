@@ -63,12 +63,13 @@ export async function createBroadcast(adminId: string, input: {
 }) {
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
   if (scheduledAt && scheduledAt <= new Date()) throw E.badRequest('VALIDATION_ERROR');
-  const status = scheduledAt ? 'SCHEDULED' : 'DRAFT';
+  // Unscheduled broadcasts also go through the claim path — same SCHEDULED→SENDING→SENT flow
   const broadcast = await db.broadcast.create({
-    data: { titleAr: input.titleAr, titleEn: input.titleEn, bodyAr: input.bodyAr, bodyEn: input.bodyEn, audience: input.audience as never, scheduledAt, status, createdBy: adminId },
+    data: { titleAr: input.titleAr, titleEn: input.titleEn, bodyAr: input.bodyAr, bodyEn: input.bodyEn, audience: input.audience as never, scheduledAt, status: 'SCHEDULED', createdBy: adminId },
   });
+  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'BROADCAST_CREATED', entity: 'Broadcast', entityId: broadcast.id, after: { scheduledAt, audience: input.audience } });
   if (!scheduledAt) {
-    setImmediate(() => _sendBroadcast(broadcast.id).catch((e) => console.error('[broadcast]', e)));
+    await _claimAndSend(broadcast.id).catch((e) => console.error('[broadcast] immediate send error:', e));
   }
   return broadcast;
 }
@@ -88,13 +89,27 @@ export async function listBroadcasts(cursor?: string, limit = 20) {
 
 export async function publishScheduledBroadcasts(): Promise<void> {
   const now = new Date();
+
+  // Recover broadcasts stuck in SENDING for more than 15 minutes (crashed sends)
+  const stuckCutoff = new Date(now.getTime() - 15 * 60 * 1000);
+  await db.broadcast.updateMany({
+    where: { status: 'SENDING', sentAt: null, createdAt: { lt: stuckCutoff } },
+    data: { status: 'SCHEDULED' },
+  }).catch(() => {});
+
   const due = await db.broadcast.findMany({ where: { status: 'SCHEDULED', scheduledAt: { lte: now } }, take: 10 });
   for (const b of due) {
-    const claimed = await db.broadcast.updateMany({ where: { id: b.id, status: 'SCHEDULED' }, data: { status: 'SENDING' } });
-    if (claimed.count === 0) continue;
-    await _sendBroadcast(b.id).catch((e) => console.error('[broadcast] send error:', e));
+    await _claimAndSend(b.id).catch((e) => console.error('[broadcast] send error:', e));
   }
   lastRunMap.set('publishScheduledBroadcasts', new Date());
+}
+
+/** Atomically claim a SCHEDULED broadcast and send it — parallel callers send at most once. */
+async function _claimAndSend(broadcastId: string): Promise<boolean> {
+  const claimed = await db.broadcast.updateMany({ where: { id: broadcastId, status: 'SCHEDULED' }, data: { status: 'SENDING' } });
+  if (claimed.count === 0) return false;
+  await _sendBroadcast(broadcastId);
+  return true;
 }
 
 async function _sendBroadcast(broadcastId: string): Promise<void> {
@@ -105,11 +120,12 @@ async function _sendBroadcast(broadcastId: string): Promise<void> {
   const where: Record<string, unknown> = { deletedAt: null, status: 'ACTIVE' };
   if (audience.capability) where.capabilities = { has: audience.capability };
   if (audience.language) where.language = (audience.language as string).toUpperCase();
-  if (audience.cityId) where.city = audience.cityId;
-  let skip = 0; let sent = 0;
+  // audience.cityId is not supported: User stores a free-text city, not a Place id (see DEVIATIONS.md)
+  let skip = 0; let sent = 0; let targeted = 0;
   for (;;) {
     const users = await db.user.findMany({ where: where as never, select: { id: true }, skip, take: batchSize });
     if (users.length === 0) break;
+    targeted += users.length;
     for (const u of users) {
       await notify(u.id, 'broadcast', {}, { dedupeKey: `bc:${broadcastId}:${u.id}`, data: { broadcastId, titleAr: broadcast.titleAr, titleEn: broadcast.titleEn } });
       sent++;
@@ -117,7 +133,7 @@ async function _sendBroadcast(broadcastId: string): Promise<void> {
     if (users.length < batchSize) break;
     skip += batchSize;
   }
-  await db.broadcast.update({ where: { id: broadcastId }, data: { status: 'SENT', sentAt: new Date(), stats: { targeted: skip + sent, sent } as never } });
+  await db.broadcast.update({ where: { id: broadcastId }, data: { status: 'SENT', sentAt: new Date(), stats: { targeted, sent } as never } });
 }
 
 // ─── Support tickets ──────────────────────────────────────────────────────────
@@ -137,7 +153,9 @@ export async function addTicketMessage(ticketId: string, userId: string, message
   const ticket = await db.supportTicket.findUnique({ where: { id: ticketId } });
   if (!ticket || ticket.userId !== userId) throw E.notFound();
   const messages = [...(ticket.messages as unknown[]), { from: 'USER', body: message.slice(0, 2000), at: new Date().toISOString() }];
-  return db.supportTicket.update({ where: { id: ticketId }, data: { messages: messages as never, updatedAt: new Date() } });
+  // A user reply on a CLOSED ticket reopens it
+  const status = ticket.status === 'CLOSED' ? 'OPEN' : ticket.status;
+  return db.supportTicket.update({ where: { id: ticketId }, data: { messages: messages as never, status, updatedAt: new Date() } });
 }
 
 export async function adminGetTickets(cursor?: string, limit = 20) {
@@ -151,7 +169,14 @@ export async function adminReplyTicket(ticketId: string, adminId: string, messag
   if (!ticket) throw E.notFound();
   const messages = [...(ticket.messages as unknown[]), { from: 'ADMIN', adminId, body: message.slice(0, 2000), at: new Date().toISOString() }];
   const updated = await db.supportTicket.update({ where: { id: ticketId }, data: { messages: messages as never, updatedAt: new Date() } });
-  if (ticket.userId) await notify(ticket.userId, 'broadcast', {}, { data: { ticketId, message } });
+  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'TICKET_REPLIED', entity: 'SupportTicket', entityId: ticketId, after: { length: messages.length } });
+  if (ticket.userId) {
+    await notify(ticket.userId, 'support_reply', {}, { data: { ticketId, message } });
+  }
+  if (ticket.email && !ticket.userId) {
+    const { sendEmail } = await import('../../shared/email');
+    await sendEmail(ticket.email, 'Support reply', message).catch(() => {});
+  }
   return updated;
 }
 
@@ -173,17 +198,31 @@ export async function adminGetCvRequests(status?: string, cursor?: string, limit
 
 export async function adminAssignCvRequest(id: string, adminId: string, assignTo?: string) {
   const req = await db.cvBuildRequest.findUnique({ where: { id } });
-  if (!req || !['PENDING', 'REVISION_REQUESTED'].includes(req.status)) throw E.notFound();
-  return db.cvBuildRequest.update({ where: { id }, data: { status: 'IN_PROGRESS', assignedTo: assignTo ?? adminId } });
+  if (!req) throw E.notFound();
+  if (!['PENDING', 'REVISION_REQUESTED'].includes(req.status)) throw E.conflict('INVALID_STATE');
+  const updated = await db.cvBuildRequest.update({ where: { id }, data: { status: 'IN_PROGRESS', assignedTo: assignTo ?? adminId } });
+  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CV_ASSIGNED', entity: 'CvBuildRequest', entityId: id });
+  return updated;
 }
 
 export async function adminDeliverCv(id: string, adminId: string, mediaId: string) {
   const req = await db.cvBuildRequest.findUnique({ where: { id } });
-  if (!req || req.status !== 'IN_PROGRESS') throw E.conflict('INVALID_STATE');
-  const updated = await db.cvBuildRequest.update({ where: { id }, data: { status: 'DELIVERED', deliveredMediaId: mediaId, deliveredAt: new Date() } });
+  if (!req) throw E.notFound();
+  if (req.status !== 'IN_PROGRESS') throw E.conflict('INVALID_STATE');
+  // The delivered media must exist and be a private document
+  const media = await db.mediaAsset.findUnique({ where: { id: mediaId } });
+  if (!media || !media.isPrivate || media.kind !== 'DOC') throw E.badRequest('MEDIA_NOT_FOUND');
+  // Atomic transition — a parallel deliver leaves the request untouched
+  const updated = await db.cvBuildRequest.updateMany({
+    where: { id, status: 'IN_PROGRESS' },
+    data: { status: 'DELIVERED', deliveredMediaId: mediaId, deliveredAt: new Date() },
+  });
+  if (updated.count === 0) throw E.conflict('INVALID_STATE');
+  // Mark media as attached so it is never cleaned up as an orphan
+  await db.mediaAsset.update({ where: { id: mediaId }, data: { attachedAt: new Date() } });
   await notify(req.userId, 'cv_delivered', {}, { dedupeKey: `cvd:${id}`, data: { cvRequestId: id } });
   await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CV_DELIVERED', entity: 'CvBuildRequest', entityId: id });
-  return updated;
+  return db.cvBuildRequest.findUnique({ where: { id } });
 }
 
 export async function adminPatchCvStatus(id: string, adminId: string, status: string) {
@@ -197,7 +236,9 @@ export async function adminPatchCvStatus(id: string, adminId: string, status: st
   const req = await db.cvBuildRequest.findUnique({ where: { id } });
   if (!req) throw E.notFound();
   if (!TRANSITIONS[req.status]?.includes(status)) throw E.rule('INVALID_TRANSITION');
-  return db.cvBuildRequest.update({ where: { id }, data: { status } });
+  const updated = await db.cvBuildRequest.update({ where: { id }, data: { status } });
+  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CV_STATUS_UPDATED', entity: 'CvBuildRequest', entityId: id, after: { status } });
+  return updated;
 }
 
 export async function getCvFile(id: string, userId: string) {
@@ -248,8 +289,8 @@ export async function getSignupFunnel(from: Date, to: Date) {
     db.analyticsEvent.count({ where: { type: 'otp_requested', createdAt: { gte: from, lte: to } } }),
     db.analyticsEvent.count({ where: { type: 'otp_verified', createdAt: { gte: from, lte: to } } }),
   ]);
-  const failRate = otpRequested > 0 ? Math.round(((otpRequested - otpVerified) / otpRequested) * 100) : 0;
-  const od01Triggered = failRate > alertPct;
+  const failRate = otpRequested > 0 ? (otpRequested - otpVerified) / otpRequested : 0;
+  const od01Triggered = failRate > alertPct / 100;
   const verifyTimes = await db.analyticsEvent.findMany({ where: { type: 'otp_verified', createdAt: { gte: windowStart } }, select: { props: true }, take: 1000 });
   const times = verifyTimes.map((e) => (e.props as Record<string, unknown>).timeToVerifySec as number).filter(Boolean).sort((a, b) => a - b);
   const medianTimeToVerifySec = times.length > 0 ? times[Math.floor(times.length / 2)] : null;
@@ -257,7 +298,7 @@ export async function getSignupFunnel(from: Date, to: Date) {
 }
 
 export async function getRetentionCohorts(from: Date, to: Date) {
-  const cohortUsers = await db.user.findMany({ where: { createdAt: { gte: from, lte: to } }, select: { id: true, createdAt: true }, take: 2000 });
+  const cohortUsers = await db.user.findMany({ where: { createdAt: { gte: from, lte: to } }, select: { id: true, createdAt: true } });
   let d1 = 0, d7 = 0, d30 = 0;
   for (const u of cohortUsers) {
     const sessions = await db.session.findMany({ where: { userId: u.id }, select: { lastActiveAt: true } });
@@ -275,16 +316,18 @@ export async function getRetentionCohorts(from: Date, to: Date) {
 const ALLOWED_TYPES = new Set([
   'session_start', 'search', 'listing_view', 'favorite', 'lead_chat', 'lead_whatsapp', 'lead_call',
   'apply', 'rental_request', 'appointment_request', 'post_published', 'search_impression', 'signup_step',
+  'otp_requested', 'otp_verified',
   ...Array.from({ length: 10 }, (_, i) => `post_step_${i + 1}`),
 ]);
-const PII_KEYS = new Set(['email', 'phone', 'name', 'fullName', 'password', 'token', 'address']);
+const PII_SUBSTRINGS = ['email', 'phone', 'name', 'password', 'token', 'address'];
 
 function stripPii(obj: unknown): unknown {
   if (!obj || typeof obj !== 'object') return obj;
   if (Array.isArray(obj)) return obj.map(stripPii);
   const result: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    if (!PII_KEYS.has(k)) result[k] = stripPii(v);
+    const lower = k.toLowerCase();
+    if (!PII_SUBSTRINGS.some((p) => lower.includes(p))) result[k] = stripPii(v);
   }
   return result;
 }
@@ -293,13 +336,17 @@ export async function ingestEvents(userId: string | undefined, consent: boolean,
   if (events.length > 50) throw E.badRequest('VALIDATION_ERROR');
   const { createHmac } = await import('crypto');
   const { env } = await import('../../config/env');
+  // Client-posted events that must never inflate business analytics
+  const CLIENT_BLOCKED_TYPES = new Set(['listing_view', 'lead_chat', 'lead_whatsapp', 'lead_call']);
   let dropped = 0;
   for (const ev of events) {
     if (!ALLOWED_TYPES.has(ev.type)) { dropped++; continue; }
     if (!consent && ev.type !== 'session_start') continue;
+    // Block client-side inflation of business analytics
+    if (CLIENT_BLOCKED_TYPES.has(ev.type)) { dropped++; continue; }
     const userHash = userId ? createHmac('sha256', env.ANALYTICS_SALT).update(userId).digest('hex') : undefined;
     const props = stripPii(ev.props ?? {}) as Record<string, unknown>;
-    await db.analyticsEvent.create({ data: { type: ev.type, listingId: ev.listingId, props: props as never, userId: userId ?? null, userHash } }).catch(() => {});
+    await db.analyticsEvent.create({ data: { type: ev.type, listingId: ev.listingId, props: props as never, userId: null, userHash } }).catch(() => {});
   }
   return { accepted: events.length - dropped, dropped };
 }

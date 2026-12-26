@@ -55,9 +55,10 @@ export async function computeUserFraud(userId: string): Promise<number> {
   });
   if (revealCount > guestRevealsPerDay * 3) score += w.abnormalReveal;
 
-  // Flagged payments
+  // Flagged payments within the last 30 days only
+  const payWindow = new Date(Date.now() - 30 * 86400000);
   const flaggedPayments = await db.payment.count({
-    where: { userId, flags: { isEmpty: false } },
+    where: { userId, flags: { isEmpty: false }, createdAt: { gte: payWindow } },
   });
   if (flaggedPayments > 0) score += w.paymentFlag;
 
@@ -67,21 +68,26 @@ export async function computeUserFraud(userId: string): Promise<number> {
   });
   score += Math.min(reportCount * w.reportWeight, 25);
 
-  // Scan signals from listings
+  // Scan signals from listings — each signal type counted once (not per listing)
   const listings = await db.listing.findMany({
     where: { ownerId: userId, deletedAt: null },
     select: { scan: true },
     take: 20,
     orderBy: { createdAt: 'desc' },
   });
+  let hasBlacklisted = false, hasScamKw = false, hasDupText = false, hasDupImage = false;
   for (const l of listings) {
     const scan = l.scan as { flags?: string[] } | null;
     if (!scan?.flags) continue;
-    if (scan.flags.includes('BLACKLISTED_CONTACT')) score += w.blacklistedContact;
-    if (scan.flags.includes('BANNED_KEYWORD') || scan.flags.includes('JOB_SCAM_PHRASE')) score += w.scamKeyword;
-    if (scan.flags.includes('DUPLICATE_TEXT')) score += w.dupText;
-    if (scan.flags.includes('IMAGE_DUPLICATE')) score += w.dupImage;
+    if (scan.flags.includes('BLACKLISTED_CONTACT')) hasBlacklisted = true;
+    if (scan.flags.includes('BANNED_KEYWORD') || scan.flags.includes('JOB_SCAM_PHRASE')) hasScamKw = true;
+    if (scan.flags.includes('DUPLICATE_TEXT')) hasDupText = true;
+    if (scan.flags.includes('IMAGE_DUPLICATE')) hasDupImage = true;
   }
+  if (hasBlacklisted) score += w.blacklistedContact;
+  if (hasScamKw) score += w.scamKeyword;
+  if (hasDupText) score += w.dupText;
+  if (hasDupImage) score += w.dupImage;
 
   return Math.min(100, score);
 }

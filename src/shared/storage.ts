@@ -29,11 +29,11 @@ export const storage = {
     return `${env.STORAGE_PUBLIC_URL}/${key}`;
   },
 
-  /** Generate a 5-minute HMAC-signed URL for private assets */
+  /** Generate a 5-minute HMAC-signed URL for private assets — always absolute */
   signedUrl(mediaId: string): string {
     const expiresAt = Date.now() + 5 * 60 * 1000;
     const token = signMediaToken(mediaId, expiresAt, env.JWT_USER_SECRET);
-    return `/media/private/${token}`;
+    return `${env.PUBLIC_API_URL}/media/private/${token}`;
   },
 
   verifyToken(token: string): { mediaId: string; expiresAt: number } | null {

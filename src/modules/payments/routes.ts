@@ -25,6 +25,7 @@ defineRoute({
 defineRoute({
   router: paymentsRouter, method: 'get', path: '/me/payments',
   summary: 'My payments', tag: 'Payments', auth: 'verified',
+  flag: 'flags.bankak.userFlow',
   query: z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
   handler: async ({ query, user }) => svc.getMyPayments(user!.id, query.cursor, query.limit),
 });
@@ -44,7 +45,8 @@ defineRoute({
   query: z.object({
     state: z.string().optional(),
     purpose: z.string().optional(),
-    flagged: z.coerce.boolean().optional(),
+    // Parse the flagged param as a REAL boolean — 'false'/'0' must not mean true
+    flagged: z.enum(['true', 'false', '1', '0']).optional().transform((v) => v === 'true' || v === '1'),
     q: z.string().optional(),
     cursor: z.string().optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20),

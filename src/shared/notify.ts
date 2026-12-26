@@ -55,6 +55,7 @@ const TYPE_CATEGORY: Record<string, string> = {
   // Slice 5
   report_received: 'account',
   account_restored: 'account',
+  support_reply: 'account',
   verification_approved: 'account',
   verification_rejected: 'account',
   payment_approved: 'account',

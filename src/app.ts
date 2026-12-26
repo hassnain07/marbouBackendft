@@ -179,13 +179,6 @@ export function createApp() {
   app.use('/api/v1', trustRouter);
   app.use('/api/v1', paymentsRouter);
   app.use('/api/v1', accountRouter);
-  // Export endpoint needs requireAuth middleware (not via defineRoute)
-  app.post('/api/v1/me/export', requireAuth, async (req, res, next) => {
-    try {
-      const { exportUserData } = await import('./modules/account/service');
-      await exportUserData((req as typeof req & { user: { id: string } }).user.id, res);
-    } catch (e) { next(e); }
-  });
 
   // ─── SEO routes (root level, no /api/v1 prefix) ────────────────────────────
   app.use('/', seoRouter);
@@ -218,6 +211,11 @@ export function createApp() {
     });
     app.use('/dev', devRouter);
   }
+
+  // ─── Health (root alias; /api/v1/health lives in the catalog router) ────────
+  app.get('/health', (_req: Request, res: Response) => {
+    res.json({ ok: true, uptimeSec: Math.floor(process.uptime()) });
+  });
 
   // ─── 404 ────────────────────────────────────────────────────────────────────
   app.use((_req: Request, res: Response) => {

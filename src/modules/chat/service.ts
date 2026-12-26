@@ -271,6 +271,12 @@ export async function sendMessage(
     if (phrase && bodyLower.includes(phrase.toLowerCase())) throw E.rule('MESSAGE_BLOCKED');
   }
 
+  // Admin blacklist KEYWORD entries also block messages
+  const keywordEntries = await db.blacklist.findMany({ where: { type: 'KEYWORD' }, select: { value: true } });
+  for (const kw of keywordEntries) {
+    if (kw.value && bodyLower.includes(kw.value.toLowerCase())) throw E.rule('MESSAGE_BLOCKED');
+  }
+
   if (input.type === 'TEXT') {
     if (!input.body || input.body.trim().length === 0) throw E.badRequest('VALIDATION_ERROR');
     if (input.body.length > 2000) throw E.badRequest('VALIDATION_ERROR');

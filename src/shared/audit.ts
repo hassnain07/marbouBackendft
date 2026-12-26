@@ -10,18 +10,37 @@ interface AuditEntry {
   after?: unknown;
 }
 
-/** B02: canonical JSON — recursively sort object keys so JSONB round-trips don't break the hash */
+/** B02: canonical JSON — recursively sort object keys so JSONB round-trips don't break the hash.
+ *  Dates are hashed as ISO strings (matching how Prisma serializes them into JSONB),
+ *  and keys whose value is `undefined` are dropped (JSON.stringify drops them on write). */
 function canonicalJson(value: unknown): string {
   if (value === null || value === undefined) return 'null';
+  if (value instanceof Date) return JSON.stringify(value.toISOString());
   if (Array.isArray(value)) {
     return '[' + value.map(canonicalJson).join(',') + ']';
   }
   if (typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).sort();
+    const keys = Object.keys(obj).sort().filter((k) => obj[k] !== undefined);
     return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(obj[k])).join(',') + '}';
   }
   return JSON.stringify(value);
+}
+
+/** JSON-safe clone used when persisting before/after so the stored JSONB matches the hashed payload. */
+function jsonSafe(value: unknown): unknown {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(jsonSafe);
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(obj)) {
+      if (obj[k] !== undefined) out[k] = jsonSafe(obj[k]);
+    }
+    return out;
+  }
+  return value;
 }
 
 function buildPayload(e: AuditEntry, createdAt: Date): string {
@@ -56,8 +75,8 @@ export const audit = {
           action: e.action,
           entity: e.entity,
           entityId: e.entityId,
-          before: e.before as never,
-          after: e.after as never,
+          before: jsonSafe(e.before) as never,
+          after: jsonSafe(e.after) as never,
           prevHash,
           hash,
           createdAt,

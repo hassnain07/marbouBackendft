@@ -1,10 +1,33 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { defineRoute } from '../../shared/route';
+import { requireAdmin, requirePerm } from '../../shared/auth';
+import { sendCsv } from '../../shared/csv';
 import * as content from './content';
 import * as dash from './dashboard';
 
 export const adminSlice5Router = Router();
+
+// ─── Admin document upload (for CV portal) ────────────────────────────────────
+
+const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+adminSlice5Router.post(
+  '/admin/media/documents',
+  requireAdmin,
+  requirePerm('cv.manage'),
+  memUpload.single('file'),
+  async (req: Request, res: Response, next) => {
+    try {
+      const admin = (req as Request & { admin: { id: string } }).admin;
+      if (!req.file) { res.status(400).json({ error: { code: 'NO_FILE' } }); return; }
+      const { uploadDocument } = await import('../media/service');
+      const result = await uploadDocument(admin.id, req.file.buffer);
+      res.json(result);
+    } catch (e) { next(e); }
+  },
+);
 
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 
@@ -187,7 +210,7 @@ defineRoute({
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/exchange-rate',
-  summary: 'Get current exchange rate (admin)', tag: 'Admin', auth: 'admin', perm: '*',
+  summary: 'Get current exchange rate (public)', tag: 'Config', auth: 'public',
   query: z.object({ base: z.string().default('USD'), quote: z.string().default('SDG') }),
   handler: async ({ query }) => content.getExchangeRate(query.base, query.quote),
 });
@@ -241,6 +264,27 @@ defineRoute({
   params: z.object({ id: z.string().uuid() }),
   body: z.object({ nameAr: z.string().optional(), nameEn: z.string().optional(), isActive: z.boolean().optional() }),
   handler: async ({ params, body, admin }) => content.updatePlace(params.id, admin!.id, body),
+});
+
+defineRoute({
+  router: adminSlice5Router, method: 'delete', path: '/admin/geo/states/:id',
+  summary: 'Delete state', tag: 'Admin', auth: 'admin', perm: '*',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params, admin }) => content.deletePlace(params.id, admin!.id),
+});
+
+defineRoute({
+  router: adminSlice5Router, method: 'delete', path: '/admin/geo/cities/:id',
+  summary: 'Delete city', tag: 'Admin', auth: 'admin', perm: '*',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params, admin }) => content.deletePlace(params.id, admin!.id),
+});
+
+defineRoute({
+  router: adminSlice5Router, method: 'delete', path: '/admin/geo/neighborhoods/:id',
+  summary: 'Delete neighborhood', tag: 'Admin', auth: 'admin', perm: '*',
+  params: z.object({ id: z.string().uuid() }),
+  handler: async ({ params, admin }) => content.deletePlace(params.id, admin!.id),
 });
 
 defineRoute({
@@ -304,8 +348,15 @@ defineRoute({
   router: adminSlice5Router, method: 'post', path: '/support/tickets/:id/messages',
   summary: 'Add message to ticket', tag: 'Support', auth: 'user',
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({ message: z.string().min(1).max(2000) }),
-  handler: async ({ params, body, user }) => dash.addTicketMessage(params.id, user!.id, body.message),
+  body: z.object({
+    body: z.string().min(1).max(2000).optional(),
+    message: z.string().min(1).max(2000).optional(),
+  }),
+  handler: async ({ params, body, user }) => {
+    const text = body.body ?? body.message;
+    if (!text) throw (await import('../../shared/errors')).E.badRequest('VALIDATION_ERROR');
+    return dash.addTicketMessage(params.id, user!.id, text);
+  },
 });
 
 defineRoute({
@@ -319,8 +370,11 @@ defineRoute({
   router: adminSlice5Router, method: 'post', path: '/admin/tickets/:id/reply',
   summary: 'Admin reply to ticket', tag: 'Admin', auth: 'admin', perm: 'tickets.manage',
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({ message: z.string().min(1).max(2000) }),
-  handler: async ({ params, body, admin }) => dash.adminReplyTicket(params.id, admin!.id, body.message),
+  body: z.object({
+    message: z.string().min(1).max(2000).optional(),
+    body: z.string().min(1).max(2000).optional(),
+  }).refine((d) => !!(d.message ?? d.body), { message: 'message or body required' }),
+  handler: async ({ params, body, admin }) => dash.adminReplyTicket(params.id, admin!.id, (body.message ?? body.body)!),
 });
 
 defineRoute({
@@ -407,62 +461,62 @@ function parseDateRange(from?: string, to?: string) {
   };
 }
 
-const dateQuery = z.object({ from: z.string().optional(), to: z.string().optional() });
+const dateQuery = z.object({ from: z.string().optional(), to: z.string().optional(), format: z.string().optional() });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/overview',
   summary: 'Analytics overview', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getAnalyticsOverview(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getAnalyticsOverview(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/retention',
   summary: 'Retention cohorts', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getRetentionCohorts(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getRetentionCohorts(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/listings-by-category',
   summary: 'Listings by category', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getListingsByCategory(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getListingsByCategory(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/search-trends',
   summary: 'Search trends', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getSearchTrends(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getSearchTrends(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/zero-results',
   summary: 'Zero result searches', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getZeroResults(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getZeroResults(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/funnel',
   summary: 'Post funnel', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getPostFunnel(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getPostFunnel(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/signup-funnel',
   summary: 'Signup funnel', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
   query: dateQuery,
-  handler: async ({ query }) => { const { from, to } = parseDateRange(query.from, query.to); return dash.getSignupFunnel(from, to); },
+  handler: async ({ query, res }) => { const { from, to } = parseDateRange(query.from, query.to); const d = await dash.getSignupFunnel(from, to); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/other-entries',
   summary: 'Other entries analytics', tag: 'Admin', auth: 'admin', perm: 'analytics.read',
-  query: z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
-  handler: async ({ query }) => content.adminGetOtherEntries(query.cursor, query.limit),
+  query: z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20), format: z.string().optional() }),
+  handler: async ({ query, res }) => { const d = await content.adminGetOtherEntries(query.cursor, query.limit); return query.format === 'csv' ? sendCsv(d, res) : d; },
 });
 
 // ─── Event ingestion ──────────────────────────────────────────────────────────

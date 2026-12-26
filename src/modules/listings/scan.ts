@@ -125,6 +125,17 @@ export async function scanListing(listingId: string): Promise<void> {
     }
   }
 
+  // Blacklist KEYWORD entries flag listing text
+  try {
+    const keywordEntries = await db.blacklist.findMany({ where: { type: 'KEYWORD' }, select: { value: true } });
+    for (const kw of keywordEntries) {
+      if (kw.value && text.includes(kw.value.toLowerCase())) {
+        signals.push({ signal: 'BLACKLISTED_KEYWORD', weight: 30 });
+        break;
+      }
+    }
+  } catch { /* ignore */ }
+
   // Out of Sudan bbox — use exact lat/lng (always stored)
   if (listing.lat !== null && listing.lng !== null) {
     const lat = listing.lat as number;

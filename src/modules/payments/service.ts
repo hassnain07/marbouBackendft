@@ -7,6 +7,13 @@ import { storage } from '../../shared/storage';
 import { paginate, decodeCursor } from '../../shared/pagination';
 import { PURPOSE_HANDLERS } from './handlers';
 
+/** Push a fraud flag onto a payment row at most once (idempotent, no duplicates). */
+async function _pushFlag(paymentId: string, flag: string): Promise<void> {
+  const row = await db.payment.findUnique({ where: { id: paymentId }, select: { flags: true } });
+  if (!row || row.flags.includes(flag)) return;
+  await db.payment.updateMany({ where: { id: paymentId }, data: { flags: { push: flag } } });
+}
+
 export async function submitPayment(userId: string, input: {
   purpose: string;
   amount: number;
@@ -21,14 +28,14 @@ export async function submitPayment(userId: string, input: {
   const reference = input.reference.trim();
   if (reference.length < 4 || reference.length > 64) throw E.badRequest('VALIDATION_ERROR');
 
+  // Idempotent retry FIRST — a replay of an existing payment must never hit the daily limit
+  const existing = await db.payment.findFirst({ where: { userId, reference } });
+  if (existing) return _safePaymentDto(existing);
+
   // Daily limit: 10 per user
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const todayCount = await db.payment.count({ where: { userId, createdAt: { gte: today } } });
   if (todayCount >= 10) throw E.tooMany('RATE_LIMITED');
-
-  // Idempotent retry
-  const existing = await db.payment.findFirst({ where: { userId, reference } });
-  if (existing) return existing;
 
   // Receipt hash
   let receiptHash: string | undefined;
@@ -53,21 +60,27 @@ export async function submitPayment(userId: string, input: {
     },
   });
 
-  // Flag duplicate reference (any user)
+  // Flag duplicate reference (any user) — push at most once per row
   const dupRef = await db.payment.findFirst({ where: { reference, id: { not: payment.id } } });
   if (dupRef) {
-    await db.payment.updateMany({ where: { id: { in: [payment.id, dupRef.id] } }, data: { flags: { push: 'DUP_REF' } } });
+    await _pushFlag(payment.id, 'DUP_REF');
+    await _pushFlag(dupRef.id, 'DUP_REF');
   }
 
-  // Flag duplicate receipt hash
+  // Flag duplicate receipt hash — push at most once per row
   if (receiptHash) {
     const dupReceipt = await db.payment.findFirst({ where: { receiptHash, id: { not: payment.id } } });
     if (dupReceipt) {
-      await db.payment.updateMany({ where: { id: { in: [payment.id, dupReceipt.id] } }, data: { flags: { push: 'DUP_RECEIPT' } } });
+      await _pushFlag(payment.id, 'DUP_RECEIPT');
+      await _pushFlag(dupReceipt.id, 'DUP_RECEIPT');
     }
   }
 
-  return payment;
+  return _safePaymentDto(await db.payment.findUnique({ where: { id: payment.id } }) ?? payment);
+}
+
+export function _safePaymentDto(p: { id: string; purpose: string; amount: unknown; currency: string; reference: string; state: string; invoiceNo: number | null; createdAt: Date; [k: string]: unknown }) {
+  return { id: p.id, purpose: p.purpose, amount: p.amount, currency: p.currency, reference: p.reference, state: p.state, invoiceNo: p.invoiceNo, createdAt: p.createdAt };
 }
 
 export async function getMyPayments(userId: string, cursor?: string, limit = 20) {
@@ -77,7 +90,7 @@ export async function getMyPayments(userId: string, cursor?: string, limit = 20)
     orderBy: { createdAt: 'desc' },
     skip: offset,
     take: limit + 1,
-    select: { id: true, purpose: true, amount: true, currency: true, reference: true, state: true, invoiceNo: true, createdAt: true, flags: true },
+    select: { id: true, purpose: true, amount: true, currency: true, reference: true, state: true, invoiceNo: true, createdAt: true },
   });
   return paginate(payments, limit, offset);
 }
@@ -137,17 +150,27 @@ export async function adminApprovePayment(paymentId: string, adminId: string) {
   const payment = await db.payment.findUnique({ where: { id: paymentId } });
   if (!payment || payment.state !== 'PENDING') throw E.conflict('INVALID_STATE');
 
-  const invoiceNo = await db.$queryRaw<[{ nextval: bigint }]>`SELECT nextval('payment_invoice_seq')`;
-  const invNo = Number(invoiceNo[0].nextval);
-
-  await db.$transaction(async (tx) => {
-    const updated = await tx.payment.updateMany({
-      where: { id: paymentId, state: 'PENDING' },
-      data: { state: 'APPROVED', decidedBy: adminId, decidedAt: new Date(), invoiceNo: invNo },
+  let invNo!: number;
+  try {
+    await db.$transaction(async (tx) => {
+      const updated = await tx.payment.updateMany({
+        where: { id: paymentId, state: 'PENDING' },
+        data: { state: 'APPROVED', decidedBy: adminId, decidedAt: new Date() },
+      });
+      if (updated.count === 0) throw E.conflict('INVALID_STATE');
+      // Run the purpose handler BEFORE consuming the invoice sequence — a failing
+      // handler must roll back without burning an invoice number.
+      await PURPOSE_HANDLERS[payment.purpose].onApproved(paymentId, tx);
+      // Allocate invoice number inside the transaction only once the handler passed
+      const invoiceNo = await tx.$queryRaw<[{ nextval: bigint }]>`SELECT nextval('payment_invoice_seq')`;
+      invNo = Number(invoiceNo[0].nextval);
+      await tx.payment.update({ where: { id: paymentId }, data: { invoiceNo: invNo } });
     });
-    if (updated.count === 0) throw E.conflict('INVALID_STATE');
-    await PURPOSE_HANDLERS[payment.purpose].onApproved(paymentId, tx);
-  });
+  } catch (e: unknown) {
+    const err = e as { status?: number; code?: string };
+    if (err?.status === 409 || err?.code === 'INVALID_STATE') throw E.conflict('INVALID_STATE');
+    throw e;
+  }
 
   await notify(payment.userId, 'payment_approved', { purpose: payment.purpose }, {
     dedupeKey: `pa:${paymentId}`,
@@ -202,17 +225,12 @@ export async function adminGetPaymentsCsv(query: { state?: string; purpose?: str
   if (query.purpose) where.purpose = query.purpose;
   const payments = await db.payment.findMany({ where: where as never, orderBy: { createdAt: 'desc' }, take: 5000 });
 
-  const escape = (v: unknown) => {
-    const s = String(v ?? '');
-    if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-    return s;
-  };
-
+  const { csvRow } = await import('../../shared/csv');
   const header = ['id', 'userId', 'purpose', 'amount', 'currency', 'reference', 'state', 'flags', 'invoiceNo', 'createdAt'];
-  const rows = payments.map((p) => [
+  const rows = payments.map((p) => csvRow([
     p.id, p.userId, p.purpose, p.amount, p.currency, p.reference, p.state,
     p.flags.join('|'), p.invoiceNo ?? '', p.createdAt.toISOString(),
-  ].map(escape).join(','));
+  ]));
 
   return [header.join(','), ...rows].join('\n');
 }

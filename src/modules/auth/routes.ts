@@ -21,8 +21,9 @@ defineRoute({
     fullName: z.string().min(1).max(100),
     phone: z.string().optional(),
     language: z.enum(['ar', 'en']).optional(),
+    device: deviceSchema.optional(),
   }),
-  handler: async ({ body, lang }) => svc.register({ ...body, language: body.language ?? lang }),
+  handler: async ({ body, lang, req }) => svc.register({ ...body, language: body.language ?? lang, ip: req.ip ?? '' }),
 });
 
 // GET /auth/otp/channels

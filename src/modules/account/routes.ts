@@ -1,28 +1,43 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { defineRoute } from '../../shared/route';
+import { E } from '../../shared/errors';
 import * as svc from './service';
 
 export const accountRouter = Router();
 
 // ─── Export ───────────────────────────────────────────────────────────────────
 
-accountRouter.post('/me/export', async (req, res, next) => {
-  try {
-    const user = (req as typeof req & { user?: { id: string } }).user;
-    if (!user) return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
-    await svc.exportUserData(user.id, res);
-  } catch (e) {
-    next(e);
-  }
+// POST /me/export — re-auth with password, or a fresh email code for social-only accounts
+defineRoute({
+  router: accountRouter, method: 'post', path: '/me/export',
+  summary: 'Export user data', tag: 'Account', auth: 'user', limit: 'strict',
+  body: z.object({ password: z.string().min(1).optional(), code: z.string().length(6).optional() }),
+  handler: async ({ body, user, res }) => {
+    if (!body.password && !body.code) throw E.badRequest('VALIDATION_ERROR');
+    await svc.exportUserData(user!.id, res, body);
+    return null;
+  },
 });
 
 // ─── Deletion ─────────────────────────────────────────────────────────────────
 
 defineRoute({
   router: accountRouter, method: 'post', path: '/me/deletion/request',
-  summary: 'Request account deletion', tag: 'Account', auth: 'verified',
-  handler: async ({ user }) => { await svc.requestDeletion(user!.id); return { ok: true }; },
+  summary: 'Request account deletion (sends OTP)', tag: 'Account', auth: 'verified', limit: 'strict',
+  body: z.object({ password: z.string().min(1).optional(), code: z.string().length(6).optional() }),
+  handler: async ({ body, user }) => {
+    if (!body.password && !body.code) throw E.badRequest('VALIDATION_ERROR');
+    await svc.requestDeletion(user!.id, body);
+    return { ok: true };
+  },
+});
+
+defineRoute({
+  router: accountRouter, method: 'post', path: '/me/deletion/confirm',
+  summary: 'Confirm account deletion with OTP code', tag: 'Account', auth: 'verified', limit: 'strict',
+  body: z.object({ code: z.string().length(6) }),
+  handler: async ({ body, user }) => { await svc.confirmDeletion(user!.id, body.code); return { ok: true }; },
 });
 
 defineRoute({

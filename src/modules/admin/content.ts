@@ -70,10 +70,15 @@ export async function getPublicContent(type: string, slug?: string, placement?: 
   if (slug) {
     result = blocks[0] ?? null;
     if (!result) throw E.notFound();
-  } else if (placement) {
+  } else if (placement || lang) {
     result = blocks.filter((b) => {
       const data = b.data as Record<string, unknown>;
-      return !data.placement || data.placement === placement;
+      if (placement && data.placement && data.placement !== placement) return false;
+      if (lang) {
+        const langs = data.languages as string[] | undefined;
+        if (langs && langs.length > 0 && !langs.includes(lang)) return false;
+      }
+      return true;
     });
   }
 
@@ -199,7 +204,13 @@ export async function getExchangeRate(base: string, quote: string) {
   const ageHours = (Date.now() - rate.effectiveFrom.getTime()) / 3600000;
   const stale = ageHours > staleHours;
   const suppressed = ageHours > staleSuppressDays * 24;
-  return { base, quote, rate: suppressed ? null : rate.rate, stale, suppressed, effectiveFrom: rate.effectiveFrom };
+  // Suppressed rates expose no rate value at all (key omitted, not null)
+  return {
+    base, quote,
+    ...(suppressed ? {} : { rate: rate.rate }),
+    stale, suppressed,
+    effectiveFrom: rate.effectiveFrom,
+  };
 }
 
 export async function listExchangeRates() {
@@ -216,6 +227,9 @@ export async function createPlace(adminId: string, input: {
   if (input.parentId) {
     const parent = await db.place.findUnique({ where: { id: input.parentId } });
     if (!parent) throw E.notFound();
+    // City must have a STATE parent; neighborhood must have a CITY parent
+    if (input.level === 'CITY' && parent.level !== 'STATE') throw E.badRequest('VALIDATION_ERROR');
+    if (input.level === 'NEIGHBORHOOD' && parent.level !== 'CITY') throw E.badRequest('VALIDATION_ERROR');
   }
   const place = await db.place.create({
     data: { level: input.level as never, nameAr: input.nameAr, nameEn: input.nameEn, parentId: input.parentId, countryCode: input.countryCode ?? 'SD' },
@@ -254,7 +268,7 @@ export async function listPlaces(level?: string, parentId?: string) {
 export async function getSettingsHistory(key: string, cursor?: string, limit = 20) {
   const offset = cursor ? decodeCursor(cursor).o : 0;
   const logs = await db.auditLog.findMany({
-    where: { entity: 'Setting', entityId: key, action: 'SETTING_CHANGE' },
+    where: { entity: 'Setting', entityId: key },
     orderBy: { id: 'desc' },
     skip: offset,
     take: limit + 1,
@@ -275,8 +289,8 @@ export async function updateMediaLimits(adminId: string, input: {
   if (input.maxPhotos !== undefined) updates['media.maxPhotos'] = input.maxPhotos;
   for (const [key, value] of Object.entries(updates)) {
     await settings.set(key, value, { type: 'ADMIN', id: adminId });
+    await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'SETTING_UPDATED', entity: 'Setting', entityId: key, after: { value } });
   }
-  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'MEDIA_LIMITS_UPDATED', entity: 'Setting', entityId: 'media', after: updates });
   return { ok: true };
 }
 

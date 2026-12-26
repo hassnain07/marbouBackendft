@@ -4,6 +4,7 @@ import { defineRoute } from '../../shared/route';
 import * as reports from './reports';
 import * as mod from './moderation';
 import * as reviews from './reviews';
+import { decideVerification } from './verification';
 
 export const trustRouter = Router();
 
@@ -62,8 +63,11 @@ defineRoute({
   router: trustRouter, method: 'post', path: '/reviews/:id/reply',
   summary: 'Reply to a review', tag: 'Trust', auth: 'verified',
   params: z.object({ id: z.string().uuid() }),
-  body: z.object({ reply: z.string().min(1).max(1000) }),
-  handler: async ({ params, body, user }) => reviews.replyToReview(params.id, user!.id, body.reply),
+  body: z.object({
+    reply: z.string().min(1).max(1000).optional(),
+    body: z.string().min(1).max(1000).optional(),
+  }).refine((d) => !!(d.reply ?? d.body), { message: 'reply or body required' }),
+  handler: async ({ params, body, user }) => reviews.replyToReview(params.id, user!.id, (body.reply ?? body.body)!),
 });
 
 defineRoute({
@@ -96,12 +100,20 @@ defineRoute({
       where: { type: 'HELP', published: true, data: { path: ['category'], equals: 'safety' } },
       orderBy: { order: 'asc' },
     });
-    const myReports = user ? await db.report.findMany({
-      where: { reporterId: user.id },
-      select: { id: true, status: true, targetType: true },
-      take: 20,
-    }) : [];
-    return { tips, myReports };
+    if (!user) throw (await import('../../shared/errors')).E.unauthorized();
+    const [myReports, blocks] = await Promise.all([
+      db.report.findMany({
+        where: { reporterId: user.id },
+        select: { id: true, status: true, targetType: true },
+        take: 20,
+      }),
+      db.blockedUser.findMany({
+        where: { blockerId: user.id },
+        select: { blockedId: true, createdAt: true },
+        take: 50,
+      }),
+    ]);
+    return { tips, myReports, blocks };
   },
 });
 
@@ -384,7 +396,7 @@ defineRoute({
 
 defineRoute({
   router: trustRouter, method: 'patch', path: '/admin/users/:id',
-  summary: 'Admin update user', tag: 'Admin', auth: 'admin', perm: 'users.read',
+  summary: 'Admin update user', tag: 'Admin', auth: 'admin', perm: 'users.write',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({ fullName: z.string().optional(), language: z.enum(['AR', 'EN']).optional() }),
   handler: async ({ params, body, admin }) => {
@@ -400,7 +412,7 @@ defineRoute({
 
 defineRoute({
   router: trustRouter, method: 'post', path: '/admin/users/:id/badges',
-  summary: 'Add badge to user', tag: 'Admin', auth: 'admin', perm: 'users.read',
+  summary: 'Add badge to user', tag: 'Admin', auth: 'admin', perm: 'badges.manage',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({ badge: z.string().min(1) }),
   handler: async ({ params, body, admin }) => {
@@ -417,7 +429,7 @@ defineRoute({
 
 defineRoute({
   router: trustRouter, method: 'delete', path: '/admin/users/:id/badges/:badge',
-  summary: 'Remove badge from user', tag: 'Admin', auth: 'admin', perm: 'users.read',
+  summary: 'Remove badge from user', tag: 'Admin', auth: 'admin', perm: 'badges.manage',
   params: z.object({ id: z.string().uuid(), badge: z.string() }),
   handler: async ({ params, admin }) => {
     const { db } = await import('../../shared/db');
@@ -457,35 +469,8 @@ defineRoute({
   summary: 'Decide verification', tag: 'Admin', auth: 'admin', perm: 'verification.review',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().optional() }),
-  handler: async ({ params, body, admin }) => {
-    const { db } = await import('../../shared/db');
-    const { audit } = await import('../../shared/audit');
-    const { notify } = await import('../../shared/notify');
-    const { E } = await import('../../shared/errors');
-    const req = await db.verificationRequest.findUnique({ where: { id: params.id }, include: { user: true } });
-    if (!req || req.status !== 'PENDING') throw E.notFound();
-    if (body.decision === 'REJECT' && !body.reason) throw E.badRequest('VALIDATION_ERROR');
-
-    const status = body.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-    await db.verificationRequest.update({ where: { id: params.id }, data: { status, reason: body.reason, decidedBy: admin!.id, decidedAt: new Date() } });
-
-    if (body.decision === 'APPROVE') {
-      if (req.kind === 'USER') {
-        const badges = [...new Set([...req.user.badges, 'VERIFIED'])];
-        await db.user.update({ where: { id: req.userId }, data: { badges } });
-      } else if (req.kind === 'BUSINESS') {
-        await db.businessProfile.updateMany({ where: { ownerId: req.userId }, data: { verifiedAt: new Date() } });
-        const badges = [...new Set([...req.user.badges, 'VERIFIED_BUSINESS'])];
-        await db.user.update({ where: { id: req.userId }, data: { badges } });
-      }
-      await notify(req.userId, 'verification_approved', {}, { dedupeKey: `va:${params.id}`, data: { verificationId: params.id } });
-    } else {
-      await notify(req.userId, 'verification_rejected', { reason: body.reason ?? '' }, { dedupeKey: `vr:${params.id}`, data: { verificationId: params.id } });
-    }
-
-    await audit.log({ actor: { type: 'ADMIN', id: admin!.id }, action: `VERIFICATION_${status}`, entity: 'VerificationRequest', entityId: params.id, after: { status, reason: body.reason } });
-    return { ok: true };
-  },
+  handler: async ({ params, body, admin }) =>
+    decideVerification(params.id, admin!.id, body),
 });
 
 defineRoute({

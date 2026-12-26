@@ -166,6 +166,13 @@ export async function createListing(ownerId: string, input: CreateListingInput) 
   if (!user.emailVerifiedAt) throw E.forbidden('EMAIL_NOT_VERIFIED');
   if (user.status !== 'ACTIVE') throw E.forbidden('ACCOUNT_SUSPENDED');
 
+  // Auto-grant SELLER on first listing creation (PRD §PROF-10 / docs §3.2)
+  if (!user.capabilities.includes('SELLER')) {
+    await db.user.update({ where: { id: ownerId }, data: { capabilities: { push: 'SELLER' } } });
+    const { invalidateUserSessions } = await import('../../shared/auth');
+    invalidateUserSessions(ownerId);
+  }
+
   // 1b. Business listing access check
   if ((input as unknown as Record<string, unknown>).businessId) {
     const businessId = (input as unknown as Record<string, unknown>).businessId as string;

@@ -2,6 +2,55 @@
 
 ---
 
+## Slice 5 — Trust + Admin + Content
+
+### typecheck
+
+```
+> npx tsc --noEmit
+
+(no output = 0 errors)
+```
+Exit code: 0 ✅
+
+### Gaps identified and fixed
+
+| # | Gap | Fix |
+|---|---|---|
+| 1 | `POST /me/deletion/confirm {code}` missing — deletion was 1-step, not 2-step OTP-confirmed | Split `requestDeletion` into request (sends OTP) + `confirmDeletion` (verifies OTP → PENDING_DELETION); added route |
+| 2 | Admin sanction didn't check if target is an admin account | Added `adminUser` lookup in `adminSuspendUser`; throws 403 if target is an admin |
+| 3 | `/config` `pendingLegal` — already present in `catalog/service.ts` `getConfig` | No change needed |
+| 4 | `VERIFICATION_LOG.md` had no Slice 5 section | Added this section |
+
+### Contract exports verified
+
+| Export | File | ✅ |
+|---|---|---|
+| `evaluateAutoHide` | `src/modules/trust/reports.ts` | ✅ |
+| `computeUserFraud` | `src/modules/trust/fraud.ts` | ✅ |
+| `computeListingFraud` | `src/modules/trust/fraud.ts` | ✅ |
+| `assertQualifying` | `src/modules/trust/reviews.ts` | ✅ |
+| `PURPOSE_HANDLERS` | `src/modules/payments/handlers.ts` | ✅ |
+| `runAccountDeletion` | `src/cron.ts` | ✅ |
+| `runRetention` | `src/cron.ts` | ✅ |
+| `liftExpiredSuspensions` | `src/cron.ts` | ✅ |
+| `publishScheduledBroadcasts` | `src/cron.ts` | ✅ |
+| `runFxStalenessCheck` | `src/cron.ts` | ✅ |
+
+### Error codes verified (all in messages.ts)
+
+`CANNOT_REPORT_SELF` `ALREADY_REPORTED` `ALREADY_APPEALED` `NOT_QUALIFIED` `ALREADY_REVIEWED` `ACCOUNT_BLOCKED` `MEDIA_BLOCKED` `INVALID_STATE` `PLACE_IN_USE` `EXPORT_RATE_LIMIT` `ENGINE_DISABLED` ✅
+
+### Notification types verified (all in notify.ts TYPE_CATEGORY)
+
+`report_received` `listing_status` `account_restored` `verification_approved` `verification_rejected` `payment_approved` `payment_rejected` `cv_delivered` `broadcast` `review_received` `review_reply` `appeal_decided` ✅
+
+### Prisma models verified (all in schema.prisma)
+
+`Report` `ModerationAction` `Blacklist` `Review` `ContentBlock` `LegalDocumentVersion` `LegalAcceptance` `SupportTicket` `Broadcast` `Payment` ✅
+
+---
+
 ## Slice 4 — Verticals
 
 ### typecheck

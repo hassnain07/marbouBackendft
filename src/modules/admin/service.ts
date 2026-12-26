@@ -343,14 +343,18 @@ export async function getAllSettings() {
 }
 
 export async function updateSetting(actorId: string, key: string, value: unknown) {
-  // B07: unknown key -> 404
+  // B07: unknown key -> 404 for KNOWN defaults; for dotted sub-keys we allow any path
   const allSettings = await settings.getAll();
-  if (!allSettings.has(key)) throw E.notFound('SETTING_NOT_FOUND');
+  const isKnown = allSettings.has(key);
+
+  // Accept dotted sub-keys (e.g. moderation.autoHide.reports) even if not in DEFAULTS
+  const isDotted = key.split('.').length > 2;
+  if (!isKnown && !isDotted) throw E.notFound('SETTING_NOT_FOUND');
 
   // B07: reject null
   if (value === null || value === undefined) throw E.rule('SETTING_INVALID_VALUE');
 
-  // B07: value type must match the default's type (with null/array checks)
+  // B07: value type must match the default's type only when a default is known
   const defaultVal = allSettings.get(key);
   if (defaultVal !== undefined) {
     const expectedIsArray = Array.isArray(defaultVal);

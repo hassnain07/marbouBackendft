@@ -9,8 +9,22 @@ export const seoRouter = Router();
 seoRouter.get('/public/listings/:id/meta', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    // Explicit resolution rules — never parseInt arbitrary strings:
+    //   ^MARBOU-\d+$  -> lookup by publicSeq
+    //   UUID          -> lookup by id
+    //   anything else -> 404 without querying
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const marbouMatch = /^MARBOU-(\d+)$/.exec(id);
+    let whereClause: Record<string, unknown> | null = null;
+    if (marbouMatch) {
+      whereClause = { publicSeq: parseInt(marbouMatch[1], 10), status: 'ACTIVE' as const, deletedAt: null };
+    } else if (UUID_RE.test(id)) {
+      whereClause = { id, status: 'ACTIVE' as const, deletedAt: null };
+    } else {
+      return res.status(404).json({ error: { code: 'NOT_FOUND' } });
+    }
     const listing = await db.listing.findFirst({
-      where: { OR: [{ id }, { publicSeq: parseInt(id.replace('MARBOU-', ''), 10) || -1 }], status: 'ACTIVE', deletedAt: null },
+      where: whereClause as never,
       include: { media: { where: { isCover: true }, take: 1 }, category: true },
     });
     if (!listing) return res.status(404).json({ error: { code: 'NOT_FOUND' } });
@@ -69,6 +83,10 @@ seoRouter.get('/robots.txt', (_req: Request, res: Response) => {
 
 const SITEMAP_CACHE = new Map<string, { data: string; expiresAt: number }>();
 
+function xmlEscape(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
 seoRouter.get('/sitemap.xml', async (_req: Request, res: Response) => {
   const cached = SITEMAP_CACHE.get('index');
   if (cached && cached.expiresAt > Date.now()) {
@@ -78,11 +96,11 @@ seoRouter.get('/sitemap.xml', async (_req: Request, res: Response) => {
   const count = await db.listing.count({ where: { status: 'ACTIVE', deletedAt: null } });
   const pages = Math.ceil(count / 45000) || 1;
   const urls = Array.from({ length: pages }, (_, i) =>
-    `<sitemap><loc>${env.PUBLIC_WEB_URL}/sitemap-listings-${i + 1}.xml</loc></sitemap>`,
+    `<sitemap><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/sitemap-listings-${i + 1}.xml`)}</loc></sitemap>`,
   );
-  urls.push(`<sitemap><loc>${env.PUBLIC_WEB_URL}/sitemap-categories.xml</loc></sitemap>`);
-  urls.push(`<sitemap><loc>${env.PUBLIC_WEB_URL}/sitemap-business.xml</loc></sitemap>`);
-  urls.push(`<sitemap><loc>${env.PUBLIC_WEB_URL}/sitemap-jobs.xml</loc></sitemap>`);
+  urls.push(`<sitemap><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/sitemap-categories.xml`)}</loc></sitemap>`);
+  urls.push(`<sitemap><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/sitemap-business.xml`)}</loc></sitemap>`);
+  urls.push(`<sitemap><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/sitemap-jobs.xml`)}</loc></sitemap>`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</sitemapindex>`;
   SITEMAP_CACHE.set('index', { data: xml, expiresAt: Date.now() + 3600000 });
   res.setHeader('Content-Type', 'application/xml');
@@ -105,7 +123,7 @@ seoRouter.get('/sitemap-listings-:n.xml', async (req: Request, res: Response) =>
     orderBy: { publicSeq: 'asc' },
   });
   const urls = listings.map((l) =>
-    `<url><loc>${env.PUBLIC_WEB_URL}/listing/MARBOU-${String(l.publicSeq).padStart(5, '0')}</loc><lastmod>${l.updatedAt.toISOString().slice(0, 10)}</lastmod></url>`,
+    `<url><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/listing/MARBOU-${String(l.publicSeq).padStart(5, '0')}`)}</loc><lastmod>${l.updatedAt.toISOString().slice(0, 10)}</lastmod></url>`,
   );
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
   SITEMAP_CACHE.set(cacheKey, { data: xml, expiresAt: Date.now() + 3600000 });
@@ -115,7 +133,7 @@ seoRouter.get('/sitemap-listings-:n.xml', async (req: Request, res: Response) =>
 
 seoRouter.get('/sitemap-categories.xml', async (_req: Request, res: Response) => {
   const cats = await db.category.findMany({ where: { isActive: true, isArchived: false }, select: { slug: true, updatedAt: true } });
-  const urls = cats.map((c) => `<url><loc>${env.PUBLIC_WEB_URL}/category/${c.slug}</loc></url>`);
+  const urls = cats.map((c) => `<url><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/category/${c.slug}`)}</loc></url>`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
   res.setHeader('Content-Type', 'application/xml');
   res.send(xml);
@@ -123,7 +141,7 @@ seoRouter.get('/sitemap-categories.xml', async (_req: Request, res: Response) =>
 
 seoRouter.get('/sitemap-business.xml', async (_req: Request, res: Response) => {
   const businesses = await db.businessProfile.findMany({ select: { slug: true } });
-  const urls = businesses.map((b) => `<url><loc>${env.PUBLIC_WEB_URL}/business/${b.slug}</loc></url>`);
+  const urls = businesses.map((b) => `<url><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/business/${b.slug}`)}</loc></url>`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
   res.setHeader('Content-Type', 'application/xml');
   res.send(xml);
@@ -135,7 +153,7 @@ seoRouter.get('/sitemap-jobs.xml', async (_req: Request, res: Response) => {
     select: { publicSeq: true, updatedAt: true },
     take: 45000,
   });
-  const urls = jobs.map((l) => `<url><loc>${env.PUBLIC_WEB_URL}/listing/MARBOU-${String(l.publicSeq).padStart(5, '0')}</loc></url>`);
+  const urls = jobs.map((l) => `<url><loc>${xmlEscape(`${env.PUBLIC_WEB_URL}/listing/MARBOU-${String(l.publicSeq).padStart(5, '0')}`)}</loc></url>`);
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
   res.setHeader('Content-Type', 'application/xml');
   res.send(xml);

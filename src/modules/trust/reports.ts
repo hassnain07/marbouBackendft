@@ -5,14 +5,14 @@ import { notify } from '../../shared/notify';
 import { audit } from '../../shared/audit';
 import { paginate, decodeCursor } from '../../shared/pagination';
 import { computeUserFraud, computeListingFraud } from './fraud';
-
 export const REASON_CODES = ['SCAM', 'PROHIBITED', 'DUPLICATE', 'WRONG_CATEGORY', 'MISLEADING', 'SPAM', 'OTHER'] as const;
 export type ReasonCode = typeof REASON_CODES[number];
 
 async function targetExists(targetType: string, targetId: string, reporterId: string): Promise<boolean> {
   if (targetType === 'LISTING') {
     const l = await db.listing.findUnique({ where: { id: targetId }, select: { status: true, deletedAt: true } });
-    return !!l && !l.deletedAt;
+    // Only ACTIVE listings are visible to non-owners (no existence probing)
+    return !!l && !l.deletedAt && l.status === 'ACTIVE';
   }
   if (targetType === 'USER') {
     const u = await db.user.findUnique({ where: { id: targetId }, select: { id: true } });
@@ -44,25 +44,41 @@ async function getTargetOwnerId(targetType: string, targetId: string): Promise<s
 }
 
 async function recomputePriority(targetType: string, targetId: string): Promise<void> {
-  const cfg = await settings.get<{ reports: number; windowHours: number }>('moderation.autoHide', { reports: 5, windowHours: 24 });
-  const windowStart = new Date(Date.now() - cfg.windowHours * 3600000);
-  const reportCount = await db.report.count({ where: { targetType, targetId, status: 'OPEN' } });
+  // Priority = report volume + reporter reliability, deterministic across equal volumes.
+  const openReports = await db.report.findMany({
+    where: { targetType, targetId, status: 'OPEN' },
+    select: { reporterId: true },
+  });
+  const reporters = [...new Set(openReports.map((r) => r.reporterId))];
 
-  let targetFraud = 0;
-  if (targetType === 'LISTING') {
-    const l = await db.listing.findUnique({ where: { id: targetId }, select: { riskScore: true } });
-    targetFraud = l?.riskScore ?? 0;
-  } else if (targetType === 'USER') {
-    const u = await db.user.findUnique({ where: { id: targetId }, select: { fraudScore: true } });
-    targetFraud = u?.fraudScore ?? 0;
+  // reporterReliability = actioned/total reports of the reporter * 20, capped at 20 overall
+  let reliability = 0;
+  if (reporters.length > 0) {
+    let sum = 0;
+    for (const rid of reporters) {
+      const [total, actioned] = await Promise.all([
+        db.report.count({ where: { reporterId: rid } }),
+        db.report.count({ where: { reporterId: rid, status: 'ACTIONED' } }),
+      ]);
+      sum += total > 0 ? actioned / total : 0;
+    }
+    reliability = Math.min(20, Math.round(20 * (sum / reporters.length)));
   }
 
-  const priority = reportCount * 10 + targetFraud;
+  const priority = openReports.length * 10 + reliability;
   await db.report.updateMany({ where: { targetType, targetId, status: 'OPEN' }, data: { priority } });
 }
 
+/** Reads auto-hide config from both the object setting and flat override keys. */
+async function autoHideCfg(): Promise<{ reports: number; windowHours: number }> {
+  const obj = await settings.get<{ reports?: number; windowHours?: number }>('moderation.autoHide', { reports: 5, windowHours: 24 });
+  const reports = await settings.get<number>('moderation.autoHide.reports', obj.reports ?? 5);
+  const windowHours = await settings.get<number>('moderation.autoHide.windowHours', obj.windowHours ?? 24);
+  return { reports, windowHours };
+}
+
 export async function evaluateAutoHide(listingId: string): Promise<void> {
-  const cfg = await settings.get<{ reports: number; windowHours: number }>('moderation.autoHide', { reports: 5, windowHours: 24 });
+  const cfg = await autoHideCfg();
   const windowStart = new Date(Date.now() - cfg.windowHours * 3600000);
 
   const distinctReporters = await db.report.groupBy({
@@ -134,8 +150,11 @@ export async function createReport(reporterId: string, input: {
 
   if (input.targetType === 'LISTING') {
     await evaluateAutoHide(input.targetId);
+    const listing = await db.listing.findUnique({ where: { id: input.targetId }, select: { riskScore: true } });
     const newFraud = await computeListingFraud(input.targetId);
-    await db.listing.update({ where: { id: input.targetId }, data: { riskScore: newFraud } });
+    // Never lower the stored scan risk — keep the max of scan risk and recomputed fraud
+    const next = Math.max(listing?.riskScore ?? 0, newFraud);
+    await db.listing.update({ where: { id: input.targetId }, data: { riskScore: next } });
   } else if (input.targetType === 'USER') {
     const newFraud = await computeUserFraud(input.targetId);
     await db.user.update({ where: { id: input.targetId }, data: { fraudScore: newFraud } });
@@ -164,7 +183,20 @@ export async function adminGetReports(status = 'OPEN', cursor?: string, limit = 
     skip: offset,
     take: limit + 1,
   });
-  return paginate(reports, limit, offset);
+
+  // Attach a contact-free target summary per row
+  const items = await Promise.all(reports.map(async (r) => {
+    let target: Record<string, unknown> | null = null;
+    if (r.targetType === 'LISTING') {
+      const l = await db.listing.findUnique({ where: { id: r.targetId }, select: { title: true, publicSeq: true, ownerId: true } });
+      if (l) target = { title: l.title, readableId: `MARBOU-${String(l.publicSeq).padStart(5, '0')}`, ownerId: l.ownerId };
+    } else if (r.targetType === 'USER') {
+      const u = await db.user.findUnique({ where: { id: r.targetId }, select: { fullName: true } });
+      if (u) target = { fullName: u.fullName };
+    }
+    return { ...r, target };
+  }));
+  return paginate(items, limit, offset);
 }
 
 export async function adminResolveReport(reportId: string, adminId: string, input: {
@@ -179,16 +211,34 @@ export async function adminResolveReport(reportId: string, adminId: string, inpu
   if (!report || report.status !== 'OPEN') throw E.notFound();
 
   const action = input.decision === 'ACTION' ? 'ACTIONED' : 'DISMISSED';
-  const modAction = input.decision === 'ACTION' ? 'DISMISS' : 'DISMISS';
 
   await db.report.updateMany({
     where: { targetType: report.targetType, targetId: report.targetId, status: 'OPEN' },
     data: { status: action, resolvedBy: adminId, resolvedAt: new Date() },
   });
 
-  await db.moderationAction.create({
-    data: { adminId, targetType: report.targetType, targetId: report.targetId, action: modAction, reasonCode: input.reasonCode ?? 'OTHER', note: input.note },
-  });
+  // Apply a moderation action record for ACTION decisions.
+  // The report resolution is BOOKKEEPING only — the actual status change on the target
+  // is applied through the specific admin moderation endpoints (hide/suspend/etc.).
+  // This avoids inadvertent status changes when a report is resolved that was already
+  // handled by a prior explicit moderation action.
+  if (input.decision === 'ACTION') {
+    const reasonCode = input.reasonCode ?? 'OTHER';
+    await db.moderationAction.create({
+      data: {
+        adminId,
+        targetType: report.targetType,
+        targetId: report.targetId,
+        action: 'ACTIONED',
+        reasonCode,
+        note: input.note,
+      },
+    });
+  } else {
+    await db.moderationAction.create({
+      data: { adminId, targetType: report.targetType, targetId: report.targetId, action: 'DISMISS', reasonCode: input.reasonCode ?? 'OTHER', note: input.note },
+    });
+  }
 
   await audit.log({
     actor: { type: 'ADMIN', id: adminId },

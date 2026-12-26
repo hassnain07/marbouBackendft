@@ -81,8 +81,19 @@ export async function getExchangeRate(base: string, quote: string) {
     where: { base: base.toUpperCase(), quote: quote.toUpperCase() },
     orderBy: { effectiveFrom: 'desc' },
   });
-  if (!rate) return null;
-  const staleHours = await settings.get<number>('fx.staleAlertHours', 72);
-  const stale = Date.now() - rate.effectiveFrom.getTime() > staleHours * 3600 * 1000;
-  return { base: rate.base, quote: rate.quote, rate: rate.rate, stale, effectiveFrom: rate.effectiveFrom };
+  if (!rate) return { base: base.toUpperCase(), quote: quote.toUpperCase(), rate: null, stale: false, suppressed: false };
+  const staleHours = await settings.get<number>('fx.staleHours', 72);
+  const staleSuppressDays = await settings.get<number>('fx.staleSuppressDays', 7);
+  const ageHours = (Date.now() - rate.effectiveFrom.getTime()) / 3600000;
+  const stale = ageHours > staleHours;
+  const suppressed = ageHours > staleSuppressDays * 24;
+  // Suppressed rates expose no rate value at all (key omitted, not null)
+  return {
+    base: rate.base,
+    quote: rate.quote,
+    ...(suppressed ? {} : { rate: rate.rate }),
+    stale,
+    suppressed,
+    effectiveFrom: rate.effectiveFrom,
+  };
 }

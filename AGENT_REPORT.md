@@ -94,6 +94,8 @@
 - Added PHASH blacklist check in `media/service.ts` `uploadImage`.
 - Added EMAIL + DEVICE blacklist checks in `auth/service.ts` `socialLogin`.
 - Added PHONE blacklist check in `listings/scan.ts` → BLACKLISTED_CONTACT flag.
+- Split `requestDeletion` into 2-step flow: request (sends DELETE_ACCOUNT OTP) + `confirmDeletion` (verifies OTP → PENDING_DELETION); added `POST /me/deletion/confirm {code}` route.
+- Added admin-account guard in `adminSuspendUser` — cannot sanction an admin-owned account (403).
 - `npx tsc --noEmit` exits 0.
 
 ---
