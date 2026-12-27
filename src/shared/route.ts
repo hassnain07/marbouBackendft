@@ -58,7 +58,11 @@ export function defineRoute<
 >(o: RouteOptions<B, Q, P>): void {
   const mw: RequestHandler[] = [];
 
-  if (o.limit) mw.push(limiters[o.limit]);
+  if (o.limit) {
+    mw.push(limiters[o.limit]);
+    // Events ingestion is limited per IP AND per device header
+    if (o.limit === 'events') mw.push(limiters.eventsDevice);
+  }
 
   if (o.flag) {
     mw.push(async (_req, _res, next) => {

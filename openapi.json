@@ -1,0 +1,2467 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MARBOU API",
+    "version": "1.0.0",
+    "description": "MARBOU Arabic-first classifieds marketplace"
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "API v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "summary": "Register a new user",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/channels": {
+      "get": {
+        "summary": "Get enabled OTP channels",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/request": {
+      "post": {
+        "summary": "Request an OTP code",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/verify": {
+      "post": {
+        "summary": "Verify an OTP code",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "summary": "Login with email and password",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/{provider}": {
+      "post": {
+        "summary": "Social login (Google/Facebook/Apple)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "summary": "Rotate refresh token",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "summary": "Logout current session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/forgot": {
+      "post": {
+        "summary": "Request password reset OTP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "summary": "Reset password with OTP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/phone/request": {
+      "post": {
+        "summary": "Request phone OTP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/phone/verify": {
+      "post": {
+        "summary": "Verify phone OTP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "summary": "List active sessions",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "delete": {
+        "summary": "Revoke all other sessions",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/sessions/{id}": {
+      "delete": {
+        "summary": "Revoke a session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/login-events": {
+      "get": {
+        "summary": "Get last 20 login events",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/password/change": {
+      "post": {
+        "summary": "Change password",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/email/change": {
+      "post": {
+        "summary": "Request email change OTP",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/email/confirm": {
+      "post": {
+        "summary": "Confirm email change",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me/phone": {
+      "patch": {
+        "summary": "Update phone number",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "summary": "Get current user profile",
+        "tags": [
+          "Users"
+        ]
+      },
+      "patch": {
+        "summary": "Update current user profile",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/capabilities": {
+      "get": {
+        "summary": "Get user capabilities",
+        "tags": [
+          "Users"
+        ]
+      },
+      "post": {
+        "summary": "Grant a capability",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "summary": "Get public user profile",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/block": {
+      "post": {
+        "summary": "Block a user",
+        "tags": [
+          "Users"
+        ]
+      },
+      "delete": {
+        "summary": "Unblock a user",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/blocks": {
+      "get": {
+        "summary": "Get blocked users",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/notification-preferences": {
+      "get": {
+        "summary": "Get notification preferences",
+        "tags": [
+          "Users"
+        ]
+      },
+      "patch": {
+        "summary": "Update notification preferences",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/device-tokens": {
+      "post": {
+        "summary": "Register device token",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/device-tokens/{token}": {
+      "delete": {
+        "summary": "Remove device token",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/me/verification": {
+      "post": {
+        "summary": "Submit verification request",
+        "tags": [
+          "Users"
+        ]
+      },
+      "get": {
+        "summary": "Get verification request status",
+        "tags": [
+          "Users"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/login": {
+      "post": {
+        "summary": "Admin login step 1",
+        "tags": [
+          "Admin Auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/verify-2fa": {
+      "post": {
+        "summary": "Admin 2FA verification",
+        "tags": [
+          "Admin Auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/refresh": {
+      "post": {
+        "summary": "Admin refresh token",
+        "tags": [
+          "Admin Auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/logout": {
+      "post": {
+        "summary": "Admin logout",
+        "tags": [
+          "Admin Auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/change-password": {
+      "post": {
+        "summary": "Admin change password",
+        "tags": [
+          "Admin Auth"
+        ]
+      }
+    },
+    "/api/v1/admin/me": {
+      "get": {
+        "summary": "Get current admin profile",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins": {
+      "get": {
+        "summary": "List all admins",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Create admin",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins/{id}": {
+      "patch": {
+        "summary": "Update admin",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins/{id}/reset-2fa": {
+      "post": {
+        "summary": "Reset admin 2FA",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/admins/{id}/revoke-sessions": {
+      "post": {
+        "summary": "Revoke admin sessions",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings": {
+      "get": {
+        "summary": "Get all settings",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/{key}": {
+      "patch": {
+        "summary": "Update a setting",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/flags/{key}": {
+      "patch": {
+        "summary": "Toggle a feature flag",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "summary": "Get audit logs",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit-logs/verify": {
+      "get": {
+        "summary": "Verify audit log chain integrity",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/media/documents": {
+      "post": {
+        "summary": "Upload an admin document (CV portal)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/dashboard/kpis": {
+      "get": {
+        "summary": "Dashboard KPIs",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/system-health": {
+      "get": {
+        "summary": "System health",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/media-limits": {
+      "patch": {
+        "summary": "Update media limits",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings-history": {
+      "get": {
+        "summary": "Settings change history",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/content": {
+      "get": {
+        "summary": "List content blocks",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Create content block",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/content/{id}": {
+      "patch": {
+        "summary": "Update content block",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "delete": {
+        "summary": "Delete content block",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/content": {
+      "get": {
+        "summary": "Get content",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/help": {
+      "get": {
+        "summary": "Help articles",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/help/{slug}": {
+      "get": {
+        "summary": "Help article by slug",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/pages/{slug}": {
+      "get": {
+        "summary": "Page by slug",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/banners": {
+      "get": {
+        "summary": "Active banners",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/admin/legal": {
+      "post": {
+        "summary": "Create legal version",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "summary": "List legal versions",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/legal/{type}": {
+      "get": {
+        "summary": "Get latest legal document",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/legal/{type}/accept": {
+      "post": {
+        "summary": "Accept legal document",
+        "tags": [
+          "Content"
+        ]
+      }
+    },
+    "/api/v1/admin/translations": {
+      "put": {
+        "summary": "Upsert translations",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/translations/missing": {
+      "get": {
+        "summary": "Missing translations",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/exchange-rates": {
+      "post": {
+        "summary": "Set exchange rate",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "summary": "List exchange rates",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/exchange-rate": {
+      "get": {
+        "summary": "Get exchange rate",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/states": {
+      "get": {
+        "summary": "List states",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Create state",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/cities": {
+      "get": {
+        "summary": "List cities",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Create city",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/neighborhoods": {
+      "get": {
+        "summary": "List neighborhoods",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Create neighborhood",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/{id}": {
+      "patch": {
+        "summary": "Update place",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "delete": {
+        "summary": "Delete place",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/states/{id}": {
+      "delete": {
+        "summary": "Delete state",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/cities/{id}": {
+      "delete": {
+        "summary": "Delete city",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/geo/neighborhoods/{id}": {
+      "delete": {
+        "summary": "Delete neighborhood",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/broadcasts": {
+      "post": {
+        "summary": "Create broadcast",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "get": {
+        "summary": "List broadcasts",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/broadcasts/{id}": {
+      "patch": {
+        "summary": "Cancel broadcast",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/support/tickets": {
+      "post": {
+        "summary": "Create support ticket",
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/api/v1/me/support/tickets": {
+      "get": {
+        "summary": "My support tickets",
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/api/v1/support/tickets/{id}/messages": {
+      "post": {
+        "summary": "Add message to ticket",
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/api/v1/admin/tickets": {
+      "get": {
+        "summary": "Admin list tickets",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tickets/{id}/reply": {
+      "post": {
+        "summary": "Admin reply to ticket",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tickets/{id}": {
+      "patch": {
+        "summary": "Admin update ticket",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cv-requests": {
+      "get": {
+        "summary": "Admin list CV requests",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cv-requests/{id}/assign": {
+      "post": {
+        "summary": "Assign CV request",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cv-requests/{id}/deliver": {
+      "post": {
+        "summary": "Deliver CV",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cv-requests/{id}/status": {
+      "patch": {
+        "summary": "Update CV request status",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/cv-requests/{id}/file": {
+      "get": {
+        "summary": "Get CV file",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/lookup/rentals": {
+      "get": {
+        "summary": "Lookup rentals",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lookup/appointments": {
+      "get": {
+        "summary": "Lookup appointments",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/overview": {
+      "get": {
+        "summary": "Analytics overview",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/retention": {
+      "get": {
+        "summary": "Retention cohorts",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/listings-by-category": {
+      "get": {
+        "summary": "Listings by category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/search-trends": {
+      "get": {
+        "summary": "Search trends",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/zero-results": {
+      "get": {
+        "summary": "Zero result searches",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/funnel": {
+      "get": {
+        "summary": "Post funnel",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/signup-funnel": {
+      "get": {
+        "summary": "Signup funnel",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/other-entries": {
+      "get": {
+        "summary": "Other entries analytics",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/events": {
+      "post": {
+        "summary": "Ingest analytics events",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/other-entries": {
+      "get": {
+        "summary": "Other entries",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/other-entries/{id}/promote": {
+      "post": {
+        "summary": "Promote other entry to category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/preview": {
+      "get": {
+        "summary": "Preview category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/ready": {
+      "get": {
+        "summary": "Readiness check (alias)",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "Health check",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "summary": "Readiness check",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/config": {
+      "get": {
+        "summary": "Get public configuration",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/translations": {
+      "get": {
+        "summary": "Get translations",
+        "tags": [
+          "Platform"
+        ]
+      }
+    },
+    "/api/v1/countries": {
+      "get": {
+        "summary": "List countries",
+        "tags": [
+          "Geo"
+        ]
+      }
+    },
+    "/api/v1/geo/states": {
+      "get": {
+        "summary": "List states",
+        "tags": [
+          "Geo"
+        ]
+      }
+    },
+    "/api/v1/geo/states/{id}/cities": {
+      "get": {
+        "summary": "List cities in a state",
+        "tags": [
+          "Geo"
+        ]
+      }
+    },
+    "/api/v1/geo/cities/{id}/neighborhoods": {
+      "get": {
+        "summary": "List neighborhoods in a city",
+        "tags": [
+          "Geo"
+        ]
+      }
+    },
+    "/api/v1/geo/places": {
+      "get": {
+        "summary": "Generic place tree",
+        "tags": [
+          "Geo"
+        ]
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "summary": "List category tree",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "get": {
+        "summary": "Get category by id",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{id}/schema": {
+      "get": {
+        "summary": "Get category attribute schema",
+        "tags": [
+          "Categories"
+        ]
+      }
+    },
+    "/api/v1/admin/categories": {
+      "post": {
+        "summary": "Create category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}": {
+      "patch": {
+        "summary": "Update category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/archive": {
+      "post": {
+        "summary": "Archive category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/restore": {
+      "post": {
+        "summary": "Restore category",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/reorder": {
+      "post": {
+        "summary": "Reorder categories",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/attributes": {
+      "post": {
+        "summary": "Create attribute",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/attributes/{attrId}": {
+      "patch": {
+        "summary": "Update attribute",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/attributes/{attrId}/archive": {
+      "post": {
+        "summary": "Archive attribute",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/attributes/{id}": {
+      "patch": {
+        "summary": "Update attribute (legacy)",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "delete": {
+        "summary": "Delete attribute (only if unused)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/attributes/{id}/archive": {
+      "post": {
+        "summary": "Archive attribute (legacy)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/media/images": {
+      "post": {
+        "summary": "Upload an image",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/media/video": {
+      "post": {
+        "summary": "Upload a video",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/media/documents": {
+      "post": {
+        "summary": "Upload a private document",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/media/signed-url": {
+      "get": {
+        "summary": "Get signed URL for private media",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/media/{id}": {
+      "delete": {
+        "summary": "Delete a media asset",
+        "tags": [
+          "Media"
+        ]
+      }
+    },
+    "/api/v1/listings": {
+      "post": {
+        "summary": "Create a listing",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}": {
+      "get": {
+        "summary": "Get listing by id or readableId",
+        "tags": [
+          "Listings"
+        ]
+      },
+      "patch": {
+        "summary": "Update a listing",
+        "tags": [
+          "Listings"
+        ]
+      },
+      "delete": {
+        "summary": "Soft-delete a listing",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/publish": {
+      "post": {
+        "summary": "Publish a draft listing",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/renew": {
+      "post": {
+        "summary": "Renew a listing",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/sold": {
+      "post": {
+        "summary": "Mark listing as sold",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/duplicate": {
+      "post": {
+        "summary": "Duplicate a listing as draft",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/archive": {
+      "post": {
+        "summary": "Archive a listing",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/bulk": {
+      "post": {
+        "summary": "Bulk action on listings",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/me/listings": {
+      "get": {
+        "summary": "Get my listings",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/me/drafts": {
+      "get": {
+        "summary": "Get my draft listings",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/quality-preview": {
+      "post": {
+        "summary": "Preview quality score without saving",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/contact-reveal": {
+      "post": {
+        "summary": "Reveal contact info",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/lead": {
+      "post": {
+        "summary": "Record a lead event",
+        "tags": [
+          "Listings"
+        ]
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "summary": "Search listings",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/search/suggest": {
+      "get": {
+        "summary": "Search suggestions",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/home": {
+      "get": {
+        "summary": "Home feed",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/nearby": {
+      "get": {
+        "summary": "Nearby listings",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/recommendations": {
+      "get": {
+        "summary": "Recommended listings",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/compare": {
+      "get": {
+        "summary": "Compare listings",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/similar": {
+      "get": {
+        "summary": "Similar listings",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/price-insight": {
+      "get": {
+        "summary": "Price insight",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/saved-searches": {
+      "get": {
+        "summary": "List saved searches",
+        "tags": [
+          "Search"
+        ]
+      },
+      "post": {
+        "summary": "Create saved search",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/saved-searches/{id}": {
+      "patch": {
+        "summary": "Update saved search",
+        "tags": [
+          "Search"
+        ]
+      },
+      "delete": {
+        "summary": "Delete saved search",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/favorite": {
+      "post": {
+        "summary": "Add to favorites",
+        "tags": [
+          "Search"
+        ]
+      },
+      "delete": {
+        "summary": "Remove from favorites",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/me/favorites": {
+      "get": {
+        "summary": "My favorites",
+        "tags": [
+          "Search"
+        ]
+      }
+    },
+    "/api/v1/threads": {
+      "post": {
+        "summary": "Get or create thread",
+        "tags": [
+          "Chat"
+        ]
+      },
+      "get": {
+        "summary": "List threads (inbox)",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/unread-count": {
+      "get": {
+        "summary": "Unread message count",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/{id}": {
+      "get": {
+        "summary": "Get thread",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/{id}/messages": {
+      "get": {
+        "summary": "Get messages",
+        "tags": [
+          "Chat"
+        ]
+      },
+      "post": {
+        "summary": "Send message",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/{id}/read": {
+      "post": {
+        "summary": "Mark thread as read",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/{id}/mute": {
+      "patch": {
+        "summary": "Mute/unmute thread",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/threads/{id}/offers": {
+      "post": {
+        "summary": "Make offer",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/offers/{id}/accept": {
+      "post": {
+        "summary": "Accept offer",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/offers/{id}/reject": {
+      "post": {
+        "summary": "Reject offer",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/offers/{id}/counter": {
+      "post": {
+        "summary": "Counter offer",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/me/quick-replies": {
+      "get": {
+        "summary": "List quick replies",
+        "tags": [
+          "Chat"
+        ]
+      },
+      "post": {
+        "summary": "Create quick reply",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/me/quick-replies/{id}": {
+      "patch": {
+        "summary": "Update quick reply",
+        "tags": [
+          "Chat"
+        ]
+      },
+      "delete": {
+        "summary": "Delete quick reply",
+        "tags": [
+          "Chat"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "summary": "List notifications",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "summary": "Unread notification count",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "post": {
+        "summary": "Mark notification as read",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "summary": "Mark all notifications as read",
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/rental-requests": {
+      "post": {
+        "summary": "Create rental request",
+        "tags": [
+          "Rentals"
+        ]
+      }
+    },
+    "/api/v1/me/rental-requests": {
+      "get": {
+        "summary": "List my rental requests",
+        "tags": [
+          "Rentals"
+        ]
+      }
+    },
+    "/api/v1/rental-requests/{id}": {
+      "get": {
+        "summary": "Get rental request",
+        "tags": [
+          "Rentals"
+        ]
+      },
+      "patch": {
+        "summary": "Update rental request",
+        "tags": [
+          "Rentals"
+        ]
+      }
+    },
+    "/api/v1/me/service-profile": {
+      "put": {
+        "summary": "Update service profile",
+        "tags": [
+          "Appointments"
+        ]
+      },
+      "get": {
+        "summary": "Get my service profile",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/providers/{id}": {
+      "get": {
+        "summary": "Get public provider profile",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/providers/{id}/slots": {
+      "get": {
+        "summary": "Get available slots",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments": {
+      "post": {
+        "summary": "Book appointment",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/me/appointments": {
+      "get": {
+        "summary": "List my appointments",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/appointments/{id}": {
+      "get": {
+        "summary": "Get appointment",
+        "tags": [
+          "Appointments"
+        ]
+      },
+      "patch": {
+        "summary": "Update appointment",
+        "tags": [
+          "Appointments"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/inquiries": {
+      "post": {
+        "summary": "Create hotel inquiry",
+        "tags": [
+          "Hotels"
+        ]
+      }
+    },
+    "/api/v1/me/inquiries": {
+      "get": {
+        "summary": "List my inquiries",
+        "tags": [
+          "Hotels"
+        ]
+      }
+    },
+    "/api/v1/inquiries/{id}": {
+      "get": {
+        "summary": "Get inquiry",
+        "tags": [
+          "Hotels"
+        ]
+      },
+      "patch": {
+        "summary": "Update inquiry",
+        "tags": [
+          "Hotels"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/availability": {
+      "get": {
+        "summary": "Get listing availability",
+        "tags": [
+          "Hotels"
+        ]
+      },
+      "put": {
+        "summary": "Set listing availability blocks",
+        "tags": [
+          "Hotels"
+        ]
+      }
+    },
+    "/api/v1/listings/{id}/reservations": {
+      "post": {
+        "summary": "Create reservation (dormant)",
+        "tags": [
+          "Hotels"
+        ]
+      }
+    },
+    "/api/v1/me/employer-profile": {
+      "put": {
+        "summary": "Update employer profile",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "get": {
+        "summary": "Get employer profile",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs": {
+      "post": {
+        "summary": "Create job listing",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "get": {
+        "summary": "Search jobs",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/jobs": {
+      "get": {
+        "summary": "My job listings",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "summary": "Get job listing",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "patch": {
+        "summary": "Update job listing",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "delete": {
+        "summary": "Delete job listing",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/renew": {
+      "post": {
+        "summary": "Renew job listing",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/job-alerts": {
+      "get": {
+        "summary": "List job alerts",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "post": {
+        "summary": "Create job alert",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/job-alerts/{id}": {
+      "patch": {
+        "summary": "Update job alert",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "delete": {
+        "summary": "Delete job alert",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/candidate-profile": {
+      "put": {
+        "summary": "Update candidate profile",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "get": {
+        "summary": "Get candidate profile",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/candidate-profile/documents": {
+      "post": {
+        "summary": "Add candidate document",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/candidate-profile/documents/{mediaId}": {
+      "delete": {
+        "summary": "Remove candidate document",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/candidate-profile/cv.html": {
+      "get": {
+        "summary": "Get CV as HTML",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/apply": {
+      "post": {
+        "summary": "Apply to job",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/applications": {
+      "get": {
+        "summary": "List job applications (employer)",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}": {
+      "get": {
+        "summary": "Get application",
+        "tags": [
+          "Jobs"
+        ]
+      },
+      "patch": {
+        "summary": "Update application status",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/documents/{ref}": {
+      "get": {
+        "summary": "Get application document signed URL",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/applications": {
+      "get": {
+        "summary": "My applications",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/applications/{id}/withdraw": {
+      "post": {
+        "summary": "Withdraw application",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/cv-requests": {
+      "post": {
+        "summary": "Create CV build request",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/me/cv-requests": {
+      "get": {
+        "summary": "My CV requests",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/cv-requests/{id}/approve": {
+      "post": {
+        "summary": "Approve CV",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/cv-requests/{id}/revision": {
+      "post": {
+        "summary": "Request CV revision",
+        "tags": [
+          "Jobs"
+        ]
+      }
+    },
+    "/api/v1/business": {
+      "post": {
+        "summary": "Create business profile",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{idOrSlug}": {
+      "get": {
+        "summary": "Get business profile",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}": {
+      "patch": {
+        "summary": "Update business profile",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/listings": {
+      "get": {
+        "summary": "Get business listings",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/staff/invite": {
+      "post": {
+        "summary": "Invite staff member",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/staff/accept": {
+      "post": {
+        "summary": "Accept staff invite",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/staff": {
+      "get": {
+        "summary": "List staff",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/staff/{sid}": {
+      "patch": {
+        "summary": "Update staff role",
+        "tags": [
+          "Business"
+        ]
+      },
+      "delete": {
+        "summary": "Remove staff member",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/threads": {
+      "get": {
+        "summary": "Business inbox",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/threads/{threadId}/messages": {
+      "post": {
+        "summary": "Send message as business",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/analytics": {
+      "get": {
+        "summary": "Business analytics",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/business/{id}/analytics.csv": {
+      "get": {
+        "summary": "Business analytics CSV",
+        "tags": [
+          "Business"
+        ]
+      }
+    },
+    "/api/v1/reports": {
+      "post": {
+        "summary": "Submit a report",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/me/reports": {
+      "get": {
+        "summary": "My reports",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/me/moderation-actions": {
+      "get": {
+        "summary": "My moderation actions",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/appeals": {
+      "post": {
+        "summary": "Submit an appeal",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/me/appeals": {
+      "get": {
+        "summary": "My appeals",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/reviews": {
+      "post": {
+        "summary": "Create a review",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/reviews/{id}/reply": {
+      "post": {
+        "summary": "Reply to a review",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/users/{id}/reviews": {
+      "get": {
+        "summary": "Get user reviews",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/me/reviews": {
+      "get": {
+        "summary": "My reviews",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/safety-center": {
+      "get": {
+        "summary": "Safety center",
+        "tags": [
+          "Trust"
+        ]
+      }
+    },
+    "/api/v1/admin/listings": {
+      "get": {
+        "summary": "Admin list listings",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}": {
+      "get": {
+        "summary": "Admin get listing detail",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "patch": {
+        "summary": "Admin edit listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/hide": {
+      "post": {
+        "summary": "Admin hide listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/suspend": {
+      "post": {
+        "summary": "Admin suspend listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/delete": {
+      "post": {
+        "summary": "Admin delete listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/restore": {
+      "post": {
+        "summary": "Admin restore listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/listings/{id}/approve": {
+      "post": {
+        "summary": "Admin approve listing",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/moderation/feed": {
+      "get": {
+        "summary": "Moderation feed",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/moderation/flagged": {
+      "get": {
+        "summary": "Flagged items",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports": {
+      "get": {
+        "summary": "Admin list reports",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reports/{id}/resolve": {
+      "post": {
+        "summary": "Resolve a report",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/suspend": {
+      "post": {
+        "summary": "Suspend user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/ban": {
+      "post": {
+        "summary": "Ban user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/restore": {
+      "post": {
+        "summary": "Restore user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/revoke-sessions": {
+      "post": {
+        "summary": "Revoke user sessions",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals": {
+      "get": {
+        "summary": "Admin list appeals",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals/{id}/decide": {
+      "post": {
+        "summary": "Decide an appeal",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/blacklist": {
+      "get": {
+        "summary": "List blacklist",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "summary": "Add to blacklist",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/blacklist/{id}": {
+      "delete": {
+        "summary": "Remove from blacklist",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews": {
+      "get": {
+        "summary": "Admin list reviews",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/hide": {
+      "post": {
+        "summary": "Admin hide review",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/unhide": {
+      "post": {
+        "summary": "Admin unhide review",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "summary": "Admin list users",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "summary": "Admin get user",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "patch": {
+        "summary": "Admin update user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/badges": {
+      "post": {
+        "summary": "Add badge to user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/badges/{badge}": {
+      "delete": {
+        "summary": "Remove badge from user",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/verifications": {
+      "get": {
+        "summary": "List verification requests",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/verifications/{id}/decide": {
+      "post": {
+        "summary": "Decide verification",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/verifications/{id}/documents/{i}": {
+      "get": {
+        "summary": "Get verification document",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/payments/bankak": {
+      "post": {
+        "summary": "Submit Bankak payment",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/me/payments": {
+      "get": {
+        "summary": "My payments",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/invoice": {
+      "get": {
+        "summary": "Get payment invoice",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/admin/payments": {
+      "get": {
+        "summary": "Admin list payments",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{id}": {
+      "get": {
+        "summary": "Admin get payment",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{id}/approve": {
+      "post": {
+        "summary": "Admin approve payment",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{id}/reject": {
+      "post": {
+        "summary": "Admin reject payment",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/payments.csv": {
+      "get": {
+        "summary": "Admin payments CSV",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/me/export": {
+      "post": {
+        "summary": "Export user data",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/me/deletion/request": {
+      "post": {
+        "summary": "Request account deletion (sends OTP)",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/me/deletion/confirm": {
+      "post": {
+        "summary": "Confirm account deletion with OTP code",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/me/deletion": {
+      "delete": {
+        "summary": "Cancel deletion request",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/me/deactivate": {
+      "post": {
+        "summary": "Deactivate account",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/public/account-deletion": {
+      "post": {
+        "summary": "Request account deletion (public)",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/public/account-deletion/confirm": {
+      "post": {
+        "summary": "Confirm account deletion (public)",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/public/listings/{id}/meta": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/robots.txt": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/sitemap.xml": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/sitemap-listings-{n}.xml": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/sitemap-categories.xml": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/sitemap-business.xml": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/sitemap-jobs.xml": {
+      "get": {
+        "summary": "SEO surface",
+        "tags": [
+          "SEO"
+        ]
+      }
+    }
+  }
+}

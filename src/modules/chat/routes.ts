@@ -78,7 +78,7 @@ defineRoute({
 
 defineRoute({
   router: chatRouter, method: 'post', path: '/threads/:id/messages',
-  summary: 'Send message', tag: 'Chat', auth: 'verified',
+  summary: 'Send message', tag: 'Chat', auth: 'verified', limit: 'messages',
   params: z.object({ id: z.string().uuid() }),
   body: z.object({
     type: z.enum(['TEXT', 'IMAGE']).default('TEXT'),

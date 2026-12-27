@@ -9,6 +9,7 @@ const MESSAGES: Record<string, LangMap> = {
   UNAUTHORIZED: { ar: 'غير مصرح لك', en: 'Unauthorized' },
   FORBIDDEN: { ar: 'ليس لديك صلاحية', en: 'Forbidden' },
   RATE_LIMITED: { ar: 'تجاوزت الحد المسموح به', en: 'Rate limit exceeded' },
+  UNSUPPORTED_MEDIA_TYPE: { ar: 'نوع المحتوى غير مدعوم', en: 'Unsupported Content-Type' },
   MAINTENANCE: { ar: 'الخدمة في وضع الصيانة', en: 'Service is under maintenance' },
   APP_UPDATE_REQUIRED: { ar: 'يرجى تحديث التطبيق', en: 'Please update the app' },
 
@@ -245,6 +246,7 @@ const MESSAGES: Record<string, LangMap> = {
   MEDIA_BLOCKED: { ar: 'هذه الصورة محظورة', en: 'Media is blocked' },
   INVALID_STATE: { ar: 'الحالة الحالية لا تسمح بهذا الإجراء', en: 'Invalid state for this action' },
   REPLY_EXISTS: { ar: 'تم الرد على هذا التقييم من قبل', en: 'This review already has a reply' },
+  STORAGE_QUOTA_EXCEEDED: { ar: 'تم استهلاك مساحة التخزين المخصصة لك', en: 'Storage quota exceeded' },
   CANNOT_SANCTION_SELF: { ar: 'لا يمكنك اتخاذ إجراء ضد نفسك', en: 'Cannot sanction yourself' },
   PLACE_IN_USE: { ar: 'المنطقة مستخدمة ولا يمكن حذفها', en: 'Place is in use and cannot be deleted' },
   EXPORT_RATE_LIMIT: { ar: 'يمكنك طلب تصدير البيانات مرة واحدة فقط في الساعة', en: 'Data export rate limit exceeded' },

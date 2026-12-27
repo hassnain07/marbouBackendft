@@ -1,8 +1,8 @@
 import type { AdminRole } from '@prisma/client';
 
-const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
-  // Slice 5 review: users.write guards PATCH /admin/users/:id (SUPER_ADMIN + CONTENT_MODERATOR);
-  // badges.manage guards badge add/remove and stays SUPER_ADMIN-only (see DEVIATIONS.md).
+// Slice 5 review: users.write guards PATCH /admin/users/:id (SUPER_ADMIN + CONTENT_MODERATOR);
+// badges.manage guards badge add/remove and stays SUPER_ADMIN-only (see DEVIATIONS.md).
+export const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
   SUPER_ADMIN: ['*'],
   CONTENT_MODERATOR: [
     'listings.moderate',

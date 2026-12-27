@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: marbou
+          POSTGRES_PASSWORD: marbou
+          POSTGRES_DB: marbou_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U marbou -d marbou_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      DATABASE_URL: postgresql://marbou:marbou@localhost:5433/marbou_test
+      JWT_USER_SECRET: ci-user-secret-32-chars-minimum-value!!
+      JWT_ADMIN_SECRET: ci-admin-secret-32-chars-minimum-value!
+      OTP_PEPPER: ci-otp-pepper-32-chars-minimum-value!!
+      ADMIN_TOTP_ENC_KEY: ci-totp-enc-key-32-chars-minimum-value!
+      ANALYTICS_SALT: ci-analytics-salt-32-chars-minimum!
+      NODE_ENV: test
+      BCRYPT_ROUNDS: 4
+      DEV_HELPERS: "true"
+      RUN_CRON: "false"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Create pg_trgm extension
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          PGPASSWORD=marbou psql -h localhost -p 5433 -U marbou -d marbou_test -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm;'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Cache Prisma engines
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.prisma
+          key: prisma-${{ runner.os }}-${{ hashFiles('prisma/schema.prisma') }}
+
+      - name: prisma generate + migrate deploy
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: lint
+        run: npm run lint
+
+      - name: typecheck
+        run: npm run typecheck
+
+      - name: vitest
+        run: npm run test
+
+      - name: build
+        run: npm run build
+
+      - name: openapi export must be committed
+        run: |
+          npm run openapi:export
+          git diff --exit-code openapi.json
+
+      - name: npm audit (fail on critical)
+        run: |
+          set -o pipefail
+          npm audit --omit=dev --audit-level=critical

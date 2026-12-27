@@ -1,0 +1,15 @@
+node_modules
+dist
+storage
+.git
+.env
+.env.*
+!.env.example
+.test-results.json
+postman
+docs
+.worktrees
+coverage
+*.log
+*.dump
+*.tar

@@ -20,8 +20,12 @@ const envSchema = z.object({
   RUN_CRON: strictBool,
   TRUST_PROXY: z.string().optional(),
 
-  RATE_LIMIT_STRICT_PER_MIN: z.coerce.number().default(20),
+  RATE_LIMIT_STRICT_PER_MIN: z.coerce.number().default(60),
   RATE_LIMIT_NORMAL_PER_MIN: z.coerce.number().default(300),
+  RATE_LIMIT_SEARCH_PER_MIN: z.coerce.number().default(120),
+  RATE_LIMIT_MESSAGES_PER_MIN: z.coerce.number().default(60),
+  RATE_LIMIT_EVENTS_PER_MIN: z.coerce.number().default(120),
+  LIMITS_STORAGE_MB_PER_USER: z.coerce.number().default(500),
 
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
 
@@ -47,7 +51,7 @@ const envSchema = z.object({
 
   SEED_ADMIN_EMAIL: z.string().default('admin@marbou.test'),
   SEED_ADMIN_PASSWORD: z.string().default('Admin#12345'),
-  SEED_DEMO_ADMINS: z.string().optional(),
+  SEED_DEMO_ADMINS: strictBool,
 
   BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
 
@@ -83,9 +87,13 @@ if (env.NODE_ENV === 'production') {
   if (env.JWT_USER_SECRET.length < 32) errors.push('JWT_USER_SECRET must be 32+ chars');
   if (env.JWT_ADMIN_SECRET.length < 32) errors.push('JWT_ADMIN_SECRET must be 32+ chars');
   if (env.OTP_PEPPER.length < 32) errors.push('OTP_PEPPER must be 32+ chars');
+  if (EXAMPLE_PLACEHOLDERS.includes(env.JWT_USER_SECRET)) errors.push('JWT_USER_SECRET must not be the .env.example placeholder');
+  if (EXAMPLE_PLACEHOLDERS.includes(env.JWT_ADMIN_SECRET)) errors.push('JWT_ADMIN_SECRET must not be the .env.example placeholder');
+  if (EXAMPLE_PLACEHOLDERS.includes(env.OTP_PEPPER)) errors.push('OTP_PEPPER must not be the .env.example placeholder');
   if (env.AUTH_MOCK) errors.push('AUTH_MOCK must not be set in production');
   if (env.DEV_HELPERS) errors.push('DEV_HELPERS must not be set in production');
   if (env.DEV_TOTP_FIXED_CODE) errors.push('DEV_TOTP_FIXED_CODE must not be set in production');
+  if (env.SEED_DEMO_ADMINS) errors.push('SEED_DEMO_ADMINS must not be set in production');
   if (!env.ADMIN_TOTP_ENC_KEY || env.ADMIN_TOTP_ENC_KEY.length < 32) errors.push('ADMIN_TOTP_ENC_KEY must be 32+ chars in production');
   if (EXAMPLE_PLACEHOLDERS.includes(env.ADMIN_TOTP_ENC_KEY)) errors.push('ADMIN_TOTP_ENC_KEY must not be the .env.example placeholder');
   if (!env.ANALYTICS_SALT || env.ANALYTICS_SALT.length < 32) errors.push('ANALYTICS_SALT must be 32+ chars in production');

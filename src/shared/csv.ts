@@ -3,8 +3,8 @@ import type { Response } from 'express';
 /** CSV cell escaping shared by every admin export (payments + analytics). */
 export function csvCell(v: unknown): string {
   const s = String(v ?? '');
-  // Neutralise formula injection first, then quote/escape as needed.
-  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  // Neutralise formula/CF-injection first (leading = + - @ TAB CR), then quote/escape.
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   if (/[",\n\r]/.test(safe)) return '"' + safe.replace(/"/g, '""') + '"';
   return safe;
 }

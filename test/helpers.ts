@@ -19,13 +19,24 @@ export async function clearTables() {
   if (!dbName.endsWith('_test')) {
     throw new Error(`clearTables() refused: database "${dbName}" does not end with _test`);
   }
-  await db.$executeRawUnsafe(`
+  const truncate = `
     TRUNCATE "ListingView","ListingMedia","Listing",
     "AnalyticsEvent","AuditLog","BlockedUser","LoginEvent","MediaAsset",
     "OtpCode","Session","SocialIdentity","VerificationRequest","User",
     "AdminUser","ExchangeRate","Translation","Setting"
     RESTART IDENTITY CASCADE
-  `);}
+  `;
+  // Parallel test files occasionally deadlock on TRUNCATE — retry briefly instead of failing the suite
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.$executeRawUnsafe(truncate);
+      return;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 200 * attempt));
+    }
+  }
+}
 
 export async function seedSettings() {
   const defaults: Record<string, unknown> = {

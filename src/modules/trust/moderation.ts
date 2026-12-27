@@ -117,7 +117,7 @@ export async function adminModerateListing(listingId: string, adminId: string, a
     if (updated.count === 0) throw E.conflict('INVALID_STATE');
   }
 
-  await db.moderationAction.create({
+  const actionRow = await db.moderationAction.create({
     data: { adminId, targetType: 'LISTING', targetId: listingId, action: action.toUpperCase(), reasonCode, note: input.note },
   });
 
@@ -141,8 +141,8 @@ export async function adminModerateListing(listingId: string, adminId: string, a
     const { env } = await import('../../config/env');
     const appealRoute = `${env.PUBLIC_WEB_URL}/appeals`;
     await notify(listing.ownerId, 'listing_status', { title: listing.title, reason: reasonCode }, {
-      dedupeKey: `ls:${listingId}:${action}`,
-      data: { listingId, status: newStatus, reasonCode, appealRoute },
+      dedupeKey: `ls:${actionRow.id}`,
+      data: { listingId, status: newStatus, reasonCode, appealRoute, moderationActionId: actionRow.id },
     });
   }
   if (action !== 'EDIT' && newStatus !== listing.status) {
@@ -232,7 +232,7 @@ export async function adminSuspendUser(targetId: string, adminId: string, input:
   invalidateUserSessions(targetId);
 
   const action = input.ban ? 'BAN_USER' : 'SUSPEND_USER';
-  await db.moderationAction.create({
+  const sanctionAction = await db.moderationAction.create({
     data: { adminId, targetType: 'USER', targetId, action, reasonCode: input.reasonCode },
   });
 
@@ -243,8 +243,8 @@ export async function adminSuspendUser(targetId: string, adminId: string, input:
       .catch((e) => console.error('[moderation] suspend email error:', e));
   }
   await notify(targetId, 'account_suspended', { reason: input.reasonCode }, {
-    dedupeKey: `as:${targetId}:${action}`,
-    data: { reasonCode: input.reasonCode, ban: !!input.ban },
+    dedupeKey: `as:${sanctionAction.id}`,
+    data: { reasonCode: input.reasonCode, ban: !!input.ban, moderationActionId: sanctionAction.id },
   });
 
   await audit.log({
@@ -275,7 +275,7 @@ export async function adminRestoreUser(targetId: string, adminId: string) {
     });
   }
 
-  await db.moderationAction.create({
+  const restoreAction = await db.moderationAction.create({
     data: { adminId, targetType: 'USER', targetId, action: 'RESTORE_USER', reasonCode: 'OTHER' },
   });
 
@@ -286,6 +286,11 @@ export async function adminRestoreUser(targetId: string, adminId: string) {
     entityId: targetId,
     before: { status: user.status },
     after: { status: 'ACTIVE' },
+  });
+
+  await notify(targetId, 'account_restored', {}, {
+    dedupeKey: `ar:${restoreAction.id}`,
+    data: { moderationActionId: restoreAction.id },
   });
 
   return { ok: true };
@@ -315,10 +320,47 @@ export async function liftExpiredSuspensions(): Promise<void> {
   if (expired.length > 0) console.log(`[cron] Lifted ${expired.length} expired suspensions`);
 }
 
+// ─── User-facing moderation discovery ────────────────────────────────────────
+
+/** Actions against the caller's own listings, profile and reviews — user-safe DTO. */
+export async function getMyModerationActions(userId: string, cursor?: string, limit = 20) {
+  const offset = cursor ? decodeCursor(cursor).o : 0;
+  const rows = await db.$queryRaw<Array<{
+    id: string; targetType: string; targetId: string; action: string;
+    reasonCode: string; createdAt: Date; appealStatus: string | null;
+  }>>`
+    SELECT "id", "targetType", "targetId", "action", "reasonCode", "createdAt", "appealStatus"
+    FROM "ModerationAction"
+    WHERE (
+      ("targetType" = 'USER' AND "targetId" = ${userId})
+      OR ("targetType" = 'LISTING' AND EXISTS (
+        SELECT 1 FROM "Listing" l WHERE l."id" = "ModerationAction"."targetId" AND l."ownerId" = ${userId}
+      ))
+      OR ("targetType" = 'REVIEW' AND EXISTS (
+        SELECT 1 FROM "Review" r WHERE r."id" = "ModerationAction"."targetId" AND r."reviewerId" = ${userId}
+      ))
+    )
+    ORDER BY "createdAt" DESC
+    LIMIT ${limit + 1} OFFSET ${offset}
+  `;
+  const hasMore = rows.length > limit;
+  const items = (hasMore ? rows.slice(0, limit) : rows).map((r) => ({
+    id: r.id,
+    targetType: r.targetType,
+    targetId: r.targetId,
+    action: r.action,
+    reasonCode: r.reasonCode,
+    createdAt: r.createdAt,
+    appealable: APPEALABLE_ACTIONS.includes(r.action) && r.appealStatus === null,
+    appealStatus: r.appealStatus,
+  }));
+  return { data: items, items, nextCursor: hasMore ? encodeCursor({ o: offset + limit }) : null, hasMore };
+}
+
 // ─── Appeals ──────────────────────────────────────────────────────────────────
 
 // Only sanctioning actions can be appealed
-const APPEALABLE_ACTIONS = new Set(['HIDE', 'AUTO_HIDE', 'SUSPEND', 'DELETE', 'BAN_USER', 'SUSPEND_USER']);
+export const APPEALABLE_ACTIONS = ['HIDE', 'AUTO_HIDE', 'SUSPEND', 'DELETE', 'BAN_USER', 'SUSPEND_USER'];
 
 export async function createAppeal(userId: string, input: { moderationActionId: string; message: string }) {
   const action = await db.moderationAction.findUnique({ where: { id: input.moderationActionId } });
@@ -326,7 +368,7 @@ export async function createAppeal(userId: string, input: { moderationActionId: 
   if (action.appealStatus) throw E.conflict('ALREADY_APPEALED');
 
   // Only sanctioning actions can be appealed
-  if (!APPEALABLE_ACTIONS.has(action.action)) throw E.badRequest('NOT_APPEALABLE');
+  if (!APPEALABLE_ACTIONS.includes(action.action)) throw E.badRequest('NOT_APPEALABLE');
 
   // Verify ownership — non-owners learn nothing (404)
   const ownerId = await _getTargetOwner(action.targetType, action.targetId);
@@ -468,7 +510,10 @@ async function _getTargetOwner(targetType: string, targetId: string): Promise<st
 // ─── Blacklist ────────────────────────────────────────────────────────────────
 
 export async function createBlacklist(adminId: string, input: { type: string; value: string; note?: string }) {
-  const value = input.value.toLowerCase().trim();
+  // PHONE entries are stored digit-normalized so insert-time and check-time forms match
+  const value = input.type === 'PHONE'
+    ? input.value.replace(/\D/g, '').replace(/^0+/, '')
+    : input.value.toLowerCase().trim();
   const entry = await db.blacklist.create({ data: { type: input.type, value, note: input.note, createdBy: adminId } });
   await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'BLACKLIST_ADD', entity: 'Blacklist', entityId: entry.id, after: { type: input.type, value } });
   return entry;
@@ -494,7 +539,13 @@ export async function deleteBlacklist(id: string, adminId: string) {
 }
 
 export async function checkBlacklist(type: string, value: string): Promise<boolean> {
-  const normalized = value.toLowerCase().trim();
+  const normalized = type === 'PHONE'
+    ? value.replace(/\D/g, '').replace(/^0+/, '')
+    : value.toLowerCase().trim();
+  if (type === 'PHONE') {
+    const rows = await db.blacklist.findMany({ where: { type }, select: { value: true } });
+    return rows.some((r) => r.value.replace(/\D/g, '').replace(/^0+/, '') === normalized);
+  }
   const entry = await db.blacklist.findFirst({ where: { type, value: normalized } });
   return !!entry;
 }

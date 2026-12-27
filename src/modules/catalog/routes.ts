@@ -10,6 +10,12 @@ export const catalogRouter = Router();
 // ─── Platform ─────────────────────────────────────────────────────────────────
 
 defineRoute({
+  router: catalogRouter, method: 'get', path: '/ready',
+  summary: 'Readiness check (alias)', tag: 'Platform', auth: 'public',
+  handler: async () => svc.getHealthReady(),
+});
+
+defineRoute({
   router: catalogRouter, method: 'get', path: '/health',
   summary: 'Health check', tag: 'Platform', auth: 'public',
   handler: async () => svc.getHealth(),

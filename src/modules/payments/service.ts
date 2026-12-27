@@ -4,6 +4,7 @@ import { E } from '../../shared/errors';
 import { audit } from '../../shared/audit';
 import { notify } from '../../shared/notify';
 import { storage } from '../../shared/storage';
+import { settings } from '../../shared/settings';
 import { paginate, decodeCursor } from '../../shared/pagination';
 import { PURPOSE_HANDLERS } from './handlers';
 
@@ -22,7 +23,8 @@ export async function submitPayment(userId: string, input: {
   receiptMediaId?: string;
   refId?: string;
 }) {
-  if (!PURPOSE_HANDLERS[input.purpose]) throw E.badRequest('VALIDATION_ERROR');
+  // Purpose must be a registered handler
+  if (!Object.hasOwn(PURPOSE_HANDLERS, input.purpose)) throw E.badRequest('VALIDATION_ERROR');
   if (input.amount <= 0) throw E.badRequest('VALIDATION_ERROR');
   if (!['SDG', 'USD'].includes(input.currency)) throw E.badRequest('VALIDATION_ERROR');
   const reference = input.reference.trim();
@@ -32,9 +34,9 @@ export async function submitPayment(userId: string, input: {
   const existing = await db.payment.findFirst({ where: { userId, reference } });
   if (existing) return _safePaymentDto(existing);
 
-  // Daily limit: 10 per user
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const todayCount = await db.payment.count({ where: { userId, createdAt: { gte: today } } });
+  // Rolling 24-hour window for the 10-per-day submit limit
+  const dayAgo = new Date(Date.now() - 24 * 3600000);
+  const todayCount = await db.payment.count({ where: { userId, createdAt: { gte: dayAgo } } });
   if (todayCount >= 10) throw E.tooMany('RATE_LIMITED');
 
   // Receipt hash
@@ -149,6 +151,7 @@ export async function adminGetPayment(paymentId: string) {
 export async function adminApprovePayment(paymentId: string, adminId: string) {
   const payment = await db.payment.findUnique({ where: { id: paymentId } });
   if (!payment || payment.state !== 'PENDING') throw E.conflict('INVALID_STATE');
+  if (!Object.hasOwn(PURPOSE_HANDLERS, payment.purpose)) throw E.badRequest('VALIDATION_ERROR');
 
   let invNo!: number;
   try {

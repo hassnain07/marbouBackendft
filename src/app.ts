@@ -49,10 +49,28 @@ export function createApp() {
   // Trust proxy
   if (env.TRUST_PROXY) app.set('trust proxy', env.TRUST_PROXY);
 
-  // ─── Logging ────────────────────────────────────────────────────────────────
+  // ─── Logging (PII redaction; requestId propagation) ──────────────────────────
   app.use(pinoHttp({
     genReqId: () => randomUUID(),
     customProps: (req) => ({ traceId: req.id }),
+    redact: {
+      paths: [
+        'req.headers.authorization',
+        'req.headers.cookie',
+        'req.headers["x-device-id"]',
+        'req.body.password',
+        'req.body.newPassword',
+        'req.body.currentPassword',
+        'req.body.code',
+        'req.body.otp',
+        'req.body.token',
+        'req.body.idToken',
+        'req.body.refreshToken',
+        'req.body.phone',
+        'req.body.email',
+      ],
+      censor: '[REDACTED]',
+    },
   }));
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -60,7 +78,25 @@ export function createApp() {
     next();
   });
 
-  // ─── Security (helmet with CSP relaxed for /docs) ───────────────────────────
+  // ─── Security ────────────────────────────────────────────────────────────────
+  // CSP: JSON API denies everything by default; /docs relaxes inline assets; /files
+  // serves user media with a resource-policy scoped to images/media.
+  const apiCsp = helmet.contentSecurityPolicy({
+    directives: {
+      defaultSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'none'"],
+    },
+  });
+  const filesCsp = helmet.contentSecurityPolicy({
+    directives: {
+      defaultSrc: ["'none'"],
+      sandbox: ['allow-scripts'],
+      imgSrc: ["'self'", 'data:'],
+      mediaSrc: ["'self'"],
+    },
+  });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/docs')) {
       helmet({
@@ -73,8 +109,16 @@ export function createApp() {
           },
         },
       })(req, res, next);
+    } else if (req.path.startsWith('/files') || req.path.startsWith('/media')) {
+      helmet()(req, res, (err?: unknown) => {
+        if (err) return next(err);
+        filesCsp(req, res, next);
+      });
     } else {
-      helmet()(req, res, next);
+      helmet()(req, res, (err?: unknown) => {
+        if (err) return next(err);
+        apiCsp(req, res, next);
+      });
     }
   });
 
@@ -91,6 +135,18 @@ export function createApp() {
 
   app.use(compression());
   app.use(express.json({ limit: '1mb' }));
+
+  // Reject unsupported content types on JSON API routes (uploads use multipart upstream)
+  app.use('/api/v1', (req: Request, res: Response, next: NextFunction) => {
+    const method = req.method.toUpperCase();
+    if (!['POST', 'PUT', 'PATCH'].includes(method) || req.path.startsWith('/media') || req.path.startsWith('/admin/media')) return next();
+    const type = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    if (type && !['application/json', 'multipart/form-data', 'application/x-www-form-urlencoded'].includes(type)) {
+      res.status(415).json({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported Content-Type' } });
+      return;
+    }
+    next();
+  });
 
   // ─── Language ───────────────────────────────────────────────────────────────
   app.use((req: Request, _res: Response, next: NextFunction) => {
@@ -210,6 +266,15 @@ export function createApp() {
       res.json({ code });
     });
     app.use('/dev', devRouter);
+  }
+
+  // ─── OpenAPI (served from the registry at runtime; never in production) ─────
+  if (env.NODE_ENV !== 'production') {
+    let cachedApiSpec: ReturnType<typeof generateOpenApiSpec> | null = null;
+    app.get('/api/v1/openapi.json', (_req: Request, res: Response) => {
+      if (!cachedApiSpec) cachedApiSpec = generateOpenApiSpec();
+      res.json(cachedApiSpec);
+    });
   }
 
   // ─── Health (root alias; /api/v1/health lives in the catalog router) ────────

@@ -89,17 +89,22 @@ export async function evaluateAutoHide(listingId: string): Promise<void> {
   if (distinctReporters.length < cfg.reports) return;
 
   const listing = await db.listing.findUnique({ where: { id: listingId }, select: { status: true, ownerId: true, title: true } });
-  if (!listing || listing.status === 'AUTO_HIDDEN' || listing.status === 'HIDDEN') return;
+  if (!listing) return;
+  // Only ACTIVE listings auto-hide; SUSPENDED/SOLD/DRAFT/EXPIRED/ARCHIVED/PENDING_REVIEW are untouched
+  if (listing.status !== 'ACTIVE') return;
 
-  const updated = await db.listing.updateMany({
-    where: { id: listingId, status: { notIn: ['AUTO_HIDDEN', 'HIDDEN'] } },
-    data: { status: 'AUTO_HIDDEN', statusReason: 'REPORTS' },
-  });
-  if (updated.count === 0) return;
-
-  await db.moderationAction.create({
+  const actionRow = await db.moderationAction.create({
     data: { adminId: null, targetType: 'LISTING', targetId: listingId, action: 'AUTO_HIDE', reasonCode: 'OTHER' },
   });
+
+  const updated = await db.listing.updateMany({
+    where: { id: listingId, status: 'ACTIVE' },
+    data: { status: 'AUTO_HIDDEN', statusReason: 'REPORTS' },
+  });
+  if (updated.count === 0) {
+    await db.moderationAction.delete({ where: { id: actionRow.id } }).catch(() => {});
+    return;
+  }
 
   await audit.log({
     actor: { type: 'SYSTEM', id: 'SYSTEM' },
@@ -112,12 +117,12 @@ export async function evaluateAutoHide(listingId: string): Promise<void> {
   const { env } = await import('../../config/env');
   const appealRoute = `${env.PUBLIC_WEB_URL}/appeals`;
   await notify(listing.ownerId, 'listing_status', { title: listing.title, reason: 'AUTO_HIDDEN' }, {
-    dedupeKey: `ls:${listingId}:AUTO_HIDDEN`,
-    data: { listingId, status: 'AUTO_HIDDEN', appealRoute },
+    dedupeKey: `ls:${actionRow.id}`,
+    data: { listingId, status: 'AUTO_HIDDEN', appealRoute, moderationActionId: actionRow.id },
   });
 
   const { onListingStatusChanged } = await import('../listings/hooks');
-  await onListingStatusChanged(listingId, listing.status, 'AUTO_HIDDEN').catch(() => {});
+  await onListingStatusChanged(listingId, 'ACTIVE', 'AUTO_HIDDEN').catch(() => {});
 }
 
 export async function createReport(reporterId: string, input: {

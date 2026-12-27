@@ -231,60 +231,72 @@ async function runDailyDigest(): Promise<void> {
   }
 }
 
+// ─── Scheduled task registry (for graceful shutdown) ─────────────────────────
+const tasks: { stop: () => void }[] = [];
+
+function schedule(cronExpr: string, fn: () => void): void {
+  tasks.push(cron.schedule(cronExpr, fn));
+}
+
+export function stopCron(): void {
+  while (tasks.length) tasks.pop()?.stop();
+  console.log('[cron] Scheduler stopped');
+}
+
 export function startCron(): void {
   if (!runCron) return;
 
-  cron.schedule('*/15 * * * *', () => {
+  schedule('*/15 * * * *', () => {
     expireListingsJob().catch((e) => console.error('[cron] expire listings error:', e));
   });
 
-  cron.schedule('0 * * * *', () => {
+  schedule('0 * * * *', () => {
     runExpiryReminders().catch((e) => console.error('[cron] expiry reminders error:', e));
   });
 
-  cron.schedule('0 3 * * *', () => {
+  schedule('0 3 * * *', () => {
     purgeExpiredOtps().catch((e) => console.error('[cron] OTP purge error:', e));
   });
 
-  cron.schedule('0 4 * * *', () => {
+  schedule('0 4 * * *', () => {
     cleanOrphanMediaJob().catch((e) => console.error('[cron] orphan media error:', e));
   });
 
-  cron.schedule('*/5 * * * *', () => {
+  schedule('*/5 * * * *', () => {
     sweepPendingReview().catch((e) => console.error('[cron] sweep error:', e));
   });
 
-  cron.schedule('*/10 * * * *', () => {
+  schedule('*/10 * * * *', () => {
     runAppointmentReminders().catch((e) => console.error('[cron] appointment reminders error:', e));
     runConfirmWindow().catch((e) => console.error('[cron] confirm window error:', e));
   });
 
-  cron.schedule('0 2 * * *', () => {
+  schedule('0 2 * * *', () => {
     runResponseRateJob().catch((e) => console.error('[cron] response rate error:', e));
   });
 
-  cron.schedule('0 6 * * *', () => {
+  schedule('0 6 * * *', () => {
     runDailyDigest().catch((e) => console.error('[cron] daily digest error:', e));
   });
 
   // Slice 5 cron jobs
-  cron.schedule('*/15 * * * *', () => {
+  schedule('*/15 * * * *', () => {
     import('./modules/trust/moderation').then((m) => m.liftExpiredSuspensions()).catch((e) => console.error('[cron] lift suspensions error:', e));
   });
 
-  cron.schedule('*/15 * * * *', () => {
+  schedule('*/15 * * * *', () => {
     import('./modules/admin/dashboard').then((m) => m.publishScheduledBroadcasts()).catch((e) => console.error('[cron] broadcasts error:', e));
   });
 
-  cron.schedule('0 1 * * *', () => {
+  schedule('0 1 * * *', () => {
     import('./modules/account/service').then((m) => m.runAccountDeletion()).catch((e) => console.error('[cron] account deletion error:', e));
   });
 
-  cron.schedule('0 2 * * *', () => {
+  schedule('0 2 * * *', () => {
     import('./modules/account/service').then((m) => m.runRetention()).catch((e) => console.error('[cron] retention error:', e));
   });
 
-  cron.schedule('0 3 * * *', () => {
+  schedule('0 3 * * *', () => {
     import('./modules/admin/dashboard').then((m) => m.runFxStalenessCheck()).catch((e) => console.error('[cron] fx staleness error:', e));
   });
 

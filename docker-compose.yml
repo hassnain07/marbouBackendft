@@ -9,12 +9,50 @@ services:
       - "5433:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
-      - ./scripts/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql
+      - ./scripts/init-extensions.sql:/docker-entrypoint-initdb.d/10-extensions.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U marbou"]
+      test: ["CMD-SHELL", "pg_isready -U marbou -d marbou"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://marbou:marbou@db:5432/marbou
+      JWT_USER_SECRET: ${JWT_USER_SECRET:?set JWT_USER_SECRET in .env}
+      JWT_ADMIN_SECRET: ${JWT_ADMIN_SECRET:?set JWT_ADMIN_SECRET in .env}
+      OTP_PEPPER: ${OTP_PEPPER:?set OTP_PEPPER in .env}
+      ADMIN_TOTP_ENC_KEY: ${ADMIN_TOTP_ENC_KEY:?set ADMIN_TOTP_ENC_KEY in .env}
+      ANALYTICS_SALT: ${ANALYTICS_SALT:?set ANALYTICS_SALT in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:4000}
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_PATH: /app/storage
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:4000/files}
+      RUN_CRON: ${RUN_CRON:-true}
+      EMAIL_DRIVER: ${EMAIL_DRIVER:-console}
+      PUSH_DRIVER: ${PUSH_DRIVER:-console}
+      RATE_LIMIT_STRICT_PER_MIN: ${RATE_LIMIT_STRICT_PER_MIN:-60}
+      RATE_LIMIT_NORMAL_PER_MIN: ${RATE_LIMIT_NORMAL_PER_MIN:-300}
+      RATE_LIMIT_SEARCH_PER_MIN: ${RATE_LIMIT_SEARCH_PER_MIN:-120}
+      RATE_LIMIT_MESSAGES_PER_MIN: ${RATE_LIMIT_MESSAGES_PER_MIN:-60}
+      RATE_LIMIT_EVENTS_PER_MIN: ${RATE_LIMIT_EVENTS_PER_MIN:-120}
+      LIMITS_STORAGE_MB_PER_USER: ${LIMITS_STORAGE_MB_PER_USER:-500}
+      BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-12}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    ports:
+      - "4000:4000"
+    volumes:
+      - uploads:/app/storage
+    command: sh -c "npx prisma migrate deploy && node dist/server.js"
 
 volumes:
-  dbdata: {}
+  dbdata:
+  uploads:

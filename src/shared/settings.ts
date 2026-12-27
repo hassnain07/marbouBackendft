@@ -59,6 +59,7 @@ export const DEFAULTS: Record<string, unknown> = {
   'search.recencyHalfLifeDays': 14,
   'limits.messagesPerMinute': 20,
   'limits.messagesPerMinutePerRecipient': 10,
+  'limits.storageMBPerUser': 500,
   'fx.staleAlertHours': 72,
   'fx.staleSuppressDays': 7,
   'fx.staleHours': 72,

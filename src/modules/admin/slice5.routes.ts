@@ -2,16 +2,29 @@ import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { defineRoute } from '../../shared/route';
+import { registry } from '../../shared/route';
 import { requireAdmin, requirePerm } from '../../shared/auth';
 import { sendCsv } from '../../shared/csv';
 import * as content from './content';
 import * as dash from './dashboard';
+
+// Strict ISO-8601 datetime validation shared by every date input in this router
+const isoDateTime = z.string().datetime({ offset: true });
 
 export const adminSlice5Router = Router();
 
 // ─── Admin document upload (for CV portal) ────────────────────────────────────
 
 const memUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
+// OpenAPI entry for the raw multipart admin document upload
+registry.registerPath({
+  method: 'post', path: '/api/v1/admin/media/documents',
+  summary: 'Upload an admin document (CV portal)', tags: ['Admin'],
+  security: [{ bearerAuth: [] }],
+  request: { body: { content: { 'multipart/form-data': { schema: { type: 'object' } } } } },
+  responses: { 200: { description: 'Uploaded document asset' } },
+});
 
 adminSlice5Router.post(
   '/admin/media/documents',
@@ -82,9 +95,9 @@ defineRoute({
     titleAr: z.string().min(1), titleEn: z.string().min(1),
     bodyAr: z.string().optional(), bodyEn: z.string().optional(),
     data: z.record(z.unknown()).optional(),
-    startsAt: z.string().optional(), endsAt: z.string().optional(),
+    startsAt: isoDateTime.optional(), endsAt: isoDateTime.optional(),
     order: z.number().int().default(0), published: z.boolean().default(false),
-  }),
+  }).refine((d) => !d.startsAt || !d.endsAt || new Date(d.startsAt) <= new Date(d.endsAt), { message: 'startsAt must precede endsAt' }),
   handler: async ({ body, admin }) => content.createContent(admin!.id, body),
 });
 
@@ -96,9 +109,9 @@ defineRoute({
     titleAr: z.string().optional(), titleEn: z.string().optional(),
     bodyAr: z.string().optional(), bodyEn: z.string().optional(),
     data: z.record(z.unknown()).optional(),
-    startsAt: z.string().nullable().optional(), endsAt: z.string().nullable().optional(),
+    startsAt: isoDateTime.nullable().optional(), endsAt: isoDateTime.nullable().optional(),
     order: z.number().int().optional(), published: z.boolean().optional(),
-  }),
+  }).refine((d) => !d.startsAt || !d.endsAt || new Date(d.startsAt) <= new Date(d.endsAt), { message: 'startsAt must precede endsAt' }),
   handler: async ({ params, body, admin }) => content.updateContent(params.id, admin!.id, body),
 });
 
@@ -153,7 +166,7 @@ defineRoute({
   body: z.object({
     type: z.string().min(1), titleAr: z.string().min(1), titleEn: z.string().min(1),
     bodyAr: z.string().min(1), bodyEn: z.string().min(1),
-    effectiveAt: z.string().min(1), requiresAcceptance: z.boolean().optional(),
+    effectiveAt: isoDateTime, requiresAcceptance: z.boolean().optional(),
   }),
   handler: async ({ body, admin }) => content.createLegalVersion(admin!.id, body),
 });
@@ -303,7 +316,7 @@ defineRoute({
     titleAr: z.string().min(1), titleEn: z.string().min(1),
     bodyAr: z.string().min(1), bodyEn: z.string().min(1),
     audience: z.record(z.unknown()),
-    scheduledAt: z.string().optional(),
+    scheduledAt: isoDateTime.optional(),
   }),
   handler: async ({ body, admin }) => dash.createBroadcast(admin!.id, body),
 });
@@ -461,7 +474,11 @@ function parseDateRange(from?: string, to?: string) {
   };
 }
 
-const dateQuery = z.object({ from: z.string().optional(), to: z.string().optional(), format: z.string().optional() });
+const dateQuery = z.object({
+  from: isoDateTime.optional(),
+  to: isoDateTime.optional(),
+  format: z.string().optional(),
+}).refine((d) => !d.from || !d.to || new Date(d.from) <= new Date(d.to), { message: 'from must precede to' });
 
 defineRoute({
   router: adminSlice5Router, method: 'get', path: '/admin/analytics/overview',
@@ -523,7 +540,7 @@ defineRoute({
 
 defineRoute({
   router: adminSlice5Router, method: 'post', path: '/events',
-  summary: 'Ingest analytics events', tag: 'Analytics', auth: 'optional',
+  summary: 'Ingest analytics events', tag: 'Analytics', auth: 'optional', limit: 'events',
   body: z.object({
     consent: z.boolean(),
     events: z.array(z.object({

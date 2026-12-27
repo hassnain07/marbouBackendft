@@ -47,11 +47,11 @@ export async function computeUserFraud(userId: string): Promise<number> {
   });
   if (recentCount > 3) score += w.recentListings;
 
-  // Abnormal reveal volume: > 3x guestRevealsPerDay across listings today
+  // Abnormal reveal volume: > 3x guestRevealsPerDay across listings in a rolling 24 h window
   const guestRevealsPerDay = await settings.get<number>('limits.guestRevealsPerDay', 20);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const revealWindowStart = new Date(Date.now() - 24 * 3600000);
   const revealCount = await db.analyticsEvent.count({
-    where: { type: 'contact_reveal', userId, createdAt: { gte: today } },
+    where: { type: 'contact_reveal', userId, createdAt: { gte: revealWindowStart } },
   });
   if (revealCount > guestRevealsPerDay * 3) score += w.abnormalReveal;
 

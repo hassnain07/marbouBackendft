@@ -1,6 +1,28 @@
 import { Router, type Request, type Response } from 'express';
 import { db } from '../../shared/db';
 import { env } from '../../config/env';
+import { registry } from '../../shared/route';
+
+// ─── OpenAPI registrations for the raw-mounted SEO routes ─────────────────────
+for (const p of [
+  '/public/listings/{id}/meta',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/sitemap-listings-{n}.xml',
+  '/sitemap-categories.xml',
+  '/sitemap-business.xml',
+  '/sitemap-jobs.xml',
+]) {
+  try {
+    registry.registerPath({
+      method: 'get',
+      path: p,
+      summary: 'SEO surface',
+      tags: ['SEO'],
+      responses: { 200: { description: 'Success' }, 404: { description: 'Not found' } },
+    });
+  } catch { /* duplicate registration is fine */ }
+}
 
 export const seoRouter = Router();
 

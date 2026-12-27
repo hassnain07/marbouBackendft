@@ -28,7 +28,7 @@ const searchQuery = z.object({
 
 defineRoute({
   router: searchRouter, method: 'get', path: '/search',
-  summary: 'Search listings', tag: 'Search', auth: 'optional',
+  summary: 'Search listings', tag: 'Search', auth: 'optional', limit: 'search',
   query: searchQuery,
   handler: async ({ query, user, req, res }) => {
     let filters: Record<string, unknown> | undefined;
@@ -50,7 +50,7 @@ defineRoute({
 
 defineRoute({
   router: searchRouter, method: 'get', path: '/search/suggest',
-  summary: 'Search suggestions', tag: 'Search', auth: 'public',
+  summary: 'Search suggestions', tag: 'Search', auth: 'public', limit: 'search',
   query: z.object({ q: z.string().min(1) }),
   handler: async ({ query }) => svc.suggest(query.q),
 });

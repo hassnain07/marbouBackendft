@@ -12,7 +12,7 @@ export const trustRouter = Router();
 
 defineRoute({
   router: trustRouter, method: 'post', path: '/reports',
-  summary: 'Submit a report', tag: 'Trust', auth: 'verified',
+  summary: 'Submit a report', tag: 'Trust', auth: 'verified', limit: 'strict',
   body: z.object({
     targetType: z.enum(['LISTING', 'USER', 'REVIEW', 'THREAD']),
     targetId: z.string().uuid(),
@@ -27,6 +27,13 @@ defineRoute({
   summary: 'My reports', tag: 'Trust', auth: 'verified',
   query: z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
   handler: async ({ query, user }) => reports.getMyReports(user!.id, query.cursor, query.limit),
+});
+
+defineRoute({
+  router: trustRouter, method: 'get', path: '/me/moderation-actions',
+  summary: 'My moderation actions', tag: 'Trust', auth: 'verified',
+  query: z.object({ cursor: z.string().optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+  handler: async ({ query, user }) => mod.getMyModerationActions(user!.id, query.cursor, query.limit),
 });
 
 // ─── Appeals ──────────────────────────────────────────────────────────────────

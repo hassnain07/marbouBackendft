@@ -143,19 +143,53 @@ export async function createTicket(input: { userId?: string; email?: string; sub
   return db.supportTicket.create({ data: { userId: input.userId, email: input.email, subject: input.subject.slice(0, 120), category: input.category, messages: messages as never } });
 }
 
+// ─── Ticket DTO mapping ──────────────────────────────────────────────────────
+// Users never see adminId/assignedTo; staff messages are shown as "Support".
+type TicketRow = { id: string; userId: string | null; email: string | null; subject: string; category: string | null; status: string; assignedTo: string | null; messages: unknown; createdAt: Date; updatedAt: Date };
+type MsgRow = { from?: string; adminId?: string; body?: string; at?: string };
+
+function ticketDto(t: TicketRow) {
+  return {
+    id: t.id,
+    subject: t.subject,
+    category: t.category,
+    status: t.status,
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt,
+    messages: (Array.isArray(t.messages) ? (t.messages as MsgRow[]) : []).map((m) => ({
+      from: m.from === 'ADMIN' ? 'Support' : 'USER',
+      body: m.body ?? '',
+      at: m.at ?? null,
+    })),
+  };
+}
+
+/** Atomically append a message under a row lock so parallel appends are never lost. */
+async function appendTicketMessage(ticketId: string, message: { from: 'USER' | 'ADMIN'; body: string; adminId?: string }) {
+  await db.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ messages: unknown }>>`
+      SELECT "messages" FROM "SupportTicket" WHERE "id" = ${ticketId} FOR UPDATE
+    `;
+    if (!rows.length) throw E.notFound();
+    const existing = Array.isArray(rows[0].messages) ? (rows[0].messages as MsgRow[]) : [];
+    const next = [...existing, { from: message.from, ...(message.adminId ? { adminId: message.adminId } : {}), body: message.body, at: new Date().toISOString() }];
+    await tx.supportTicket.update({ where: { id: ticketId }, data: { messages: next as never, updatedAt: new Date() } });
+  });
+}
+
 export async function getMyTickets(userId: string, cursor?: string, limit = 20) {
   const offset = cursor ? decodeCursor(cursor).o : 0;
   const items = await db.supportTicket.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, skip: offset, take: limit + 1 });
-  return paginate(items, limit, offset);
+  return paginate(items.map(ticketDto), limit, offset);
 }
 
 export async function addTicketMessage(ticketId: string, userId: string, message: string) {
   const ticket = await db.supportTicket.findUnique({ where: { id: ticketId } });
   if (!ticket || ticket.userId !== userId) throw E.notFound();
-  const messages = [...(ticket.messages as unknown[]), { from: 'USER', body: message.slice(0, 2000), at: new Date().toISOString() }];
-  // A user reply on a CLOSED ticket reopens it
-  const status = ticket.status === 'CLOSED' ? 'OPEN' : ticket.status;
-  return db.supportTicket.update({ where: { id: ticketId }, data: { messages: messages as never, status, updatedAt: new Date() } });
+  // A closed ticket cannot accept user replies
+  if (ticket.status === 'CLOSED') throw E.rule('INVALID_STATE');
+  await appendTicketMessage(ticketId, { from: 'USER', body: message.slice(0, 2000) });
+  return db.supportTicket.findUnique({ where: { id: ticketId } }).then((t) => (t ? ticketDto(t) : null));
 }
 
 export async function adminGetTickets(cursor?: string, limit = 20) {
@@ -167,9 +201,9 @@ export async function adminGetTickets(cursor?: string, limit = 20) {
 export async function adminReplyTicket(ticketId: string, adminId: string, message: string) {
   const ticket = await db.supportTicket.findUnique({ where: { id: ticketId } });
   if (!ticket) throw E.notFound();
-  const messages = [...(ticket.messages as unknown[]), { from: 'ADMIN', adminId, body: message.slice(0, 2000), at: new Date().toISOString() }];
-  const updated = await db.supportTicket.update({ where: { id: ticketId }, data: { messages: messages as never, updatedAt: new Date() } });
-  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'TICKET_REPLIED', entity: 'SupportTicket', entityId: ticketId, after: { length: messages.length } });
+  await appendTicketMessage(ticketId, { from: 'ADMIN', adminId, body: message.slice(0, 2000) });
+  const updated = await db.supportTicket.findUnique({ where: { id: ticketId } });
+  await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'TICKET_REPLIED', entity: 'SupportTicket', entityId: ticketId, after: { length: Array.isArray(updated?.messages) ? (updated!.messages as MsgRow[]).length : 0 } });
   if (ticket.userId) {
     await notify(ticket.userId, 'support_reply', {}, { data: { ticketId, message } });
   }

@@ -16,6 +16,20 @@ function absUrl(url: string): string {
   return `${PUBLIC_API}${url}`;
 }
 
+// ─── Upload allowance: per-user rate + total storage quota ────────────────────
+export async function assertUploadAllowance(ownerId: string, incomingBytes: number): Promise<void> {
+  const oneMinAgo = new Date(Date.now() - 60_000);
+  const recent = await db.mediaAsset.count({ where: { ownerId, createdAt: { gte: oneMinAgo } } });
+  if (recent >= 30) throw E.tooMany('RATE_LIMITED');
+
+  const quotaMB = await settings.get<number>('limits.storageMBPerUser', 500);
+  if (quotaMB > 0) {
+    const agg = await db.mediaAsset.aggregate({ where: { ownerId }, _sum: { sizeBytes: true } });
+    const used = agg._sum.sizeBytes ?? 0;
+    if (used + incomingBytes > quotaMB * 1024 * 1024) throw E.rule('STORAGE_QUOTA_EXCEEDED', { quotaMB });
+  }
+}
+
 // ─── Image upload ─────────────────────────────────────────────────────────────
 
 export async function uploadImage(
@@ -24,6 +38,7 @@ export async function uploadImage(
   purpose: 'listing' | 'avatar' | 'cover',
   isPrivate = false,
 ) {
+  await assertUploadAllowance(ownerId, buf.length);
   const maxMB = await settings.get<number>('media.photo.maxMB', 8);
   if (buf.length > maxMB * 1024 * 1024) throw E.rule('FILE_TOO_LARGE', { maxMB });
 
@@ -80,6 +95,7 @@ export async function uploadVideo(
   fileSize: number,
   categoryId?: string,
 ) {
+  await assertUploadAllowance(ownerId, fileSize);
   const videoEnabled = await settings.get<boolean>('flags.video.enabled', true);
   if (!videoEnabled) throw E.rule('VIDEO_DISABLED');
 
@@ -136,6 +152,7 @@ export async function uploadVideo(
 // ─── Document upload ──────────────────────────────────────────────────────────
 
 export async function uploadDocument(ownerId: string, buf: Buffer) {
+  await assertUploadAllowance(ownerId, buf.length);
   const MAX_BYTES = 10 * 1024 * 1024;
   if (buf.length > MAX_BYTES) throw E.rule('FILE_TOO_LARGE', { maxMB: 10 });
 
@@ -161,7 +178,7 @@ export async function getSignedUrl(requesterId: string, mediaId: string) {
   if (!asset) throw E.notFound('MEDIA_NOT_FOUND');
   if (!asset.isPrivate) throw E.badRequest('MEDIA_NOT_PRIVATE');
   if (!canAccessMedia(requesterId, asset)) throw E.forbidden('MEDIA_NOT_OWNED');
-  const url = `${PUBLIC_API}${storage.signedUrl(mediaId)}`;
+  const url = storage.signedUrl(mediaId);
   return { url, expiresIn: 300 };
 }
 

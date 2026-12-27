@@ -326,13 +326,30 @@ export async function bulkAction(
   action: 'RENEW' | 'HIDE' | 'SOLD' | 'DELETE',
   ids: string[],
 ) {
+  // Bulk management is a dealer/business tool: the caller needs the DEALER capability
+  // or EDITOR+ staff access to at least one targeted business listing.
+  const requester = await db.user.findUnique({ where: { id: requesterId }, select: { capabilities: true } });
+  const { businessRole } = await import('../business/permissions');
+  let staffAccess = false;
+  if (!requester?.capabilities.includes('DEALER')) {
+    const targets = await db.listing.findMany({
+      where: { id: { in: ids }, businessId: { not: null }, deletedAt: null },
+      select: { businessId: true },
+    });
+    for (const t of targets) {
+      if (!t.businessId) continue;
+      const role = await businessRole(requesterId, t.businessId);
+      if (['OWNER', 'MANAGER', 'EDITOR'].includes(role ?? '')) { staffAccess = true; break; }
+    }
+    if (!staffAccess) throw E.forbidden('CAPABILITY_REQUIRED');
+  }
+
   // Find all listings the requester owns OR can manage via business staff role
   const allListings = await db.listing.findMany({
     where: { id: { in: ids }, deletedAt: null },
     select: { id: true, ownerId: true, businessId: true },
   });
 
-  const { businessRole } = await import('../business/permissions');
   const accessibleIds = new Set<string>();
   for (const l of allListings) {
     if (l.ownerId === requesterId) { accessibleIds.add(l.id); continue; }

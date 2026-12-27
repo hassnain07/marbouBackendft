@@ -6,6 +6,17 @@ function normalizeDigits(s: string): string {
   return s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660));
 }
 
+// ─── Normalize phone digits ──────────────────────────────────────────────────
+function phoneDigits(v: string): string {
+  return v.replace(/\D/g, '').replace(/^0+/, '');
+}
+
+/** PHONE blacklist entries compare on normalized digits (E.164 / local forms unify). */
+async function checkPhoneBlacklist(digits: string): Promise<boolean> {
+  const rows = await db.blacklist.findMany({ where: { type: 'PHONE' }, select: { value: true } });
+  return rows.some((r) => phoneDigits(r.value) === digits);
+}
+
 // ─── Phone detection ──────────────────────────────────────────────────────────
 // Finds runs of 9-13 digits that look like Sudanese numbers.
 // Ignores numbers directly followed by a currency word.
@@ -79,13 +90,18 @@ export async function scanListing(listingId: string): Promise<void> {
     signals.push({ signal: 'PHONE_IN_TEXT', weight: 40 });
   }
 
-  // Blacklisted contact phone
+  // Blacklisted contact phone — read the OWNER's stored numbers, normalized to digits
   try {
-    const { checkBlacklist } = await import('../trust/moderation');
-    const phone = (listing as unknown as { verifiedPhone?: string }).verifiedPhone
-      ?? (listing.contactOptions as Record<string, unknown> | null)?.phone as string | undefined;
-    if (phone && await checkBlacklist('PHONE', phone)) {
-      signals.push({ signal: 'BLACKLISTED_CONTACT', weight: 50 });
+    const owner = await db.user.findUnique({ where: { id: listing.ownerId }, select: { phone: true, verifiedPhone: true } });
+    const ownerPhones = [owner?.phone, owner?.verifiedPhone]
+      .filter(Boolean)
+      .map((p) => String(p).replace(/\D/g, '').replace(/^0+/, ''))
+      .filter((d) => d.length >= 9);
+    for (const digits of ownerPhones) {
+      if (await checkPhoneBlacklist(digits)) {
+        signals.push({ signal: 'BLACKLISTED_CONTACT', weight: 50 });
+        break;
+      }
     }
   } catch { /* ignore */ }
 

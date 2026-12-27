@@ -21,6 +21,7 @@ export async function createContent(adminId: string, input: {
     },
   });
   await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CONTENT_CREATED', entity: 'ContentBlock', entityId: block.id, after: { type: input.type, slug: input.slug } });
+  clearPublicContentCache();
   return block;
 }
 
@@ -29,6 +30,7 @@ export async function updateContent(id: string, adminId: string, input: Record<s
   if (!block) throw E.notFound();
   const updated = await db.contentBlock.update({ where: { id }, data: input as never });
   await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CONTENT_UPDATED', entity: 'ContentBlock', entityId: id });
+  clearPublicContentCache();
   return updated;
 }
 
@@ -37,6 +39,7 @@ export async function deleteContent(id: string, adminId: string) {
   if (!block) throw E.notFound();
   await db.contentBlock.delete({ where: { id } });
   await audit.log({ actor: { type: 'ADMIN', id: adminId }, action: 'CONTENT_DELETED', entity: 'ContentBlock', entityId: id });
+  clearPublicContentCache();
   return { ok: true };
 }
 
@@ -45,6 +48,11 @@ export async function listContent(type?: string, slug?: string) {
   if (type) where.type = type;
   if (slug) where.slug = slug;
   return db.contentBlock.findMany({ where: where as never, orderBy: { order: 'asc' } });
+}
+
+/** Invalidate the 60 s public-content cache — admin changes must be visible immediately. */
+export function clearPublicContentCache(): void {
+  contentCache.clear();
 }
 
 // Cache for public content (60s)
