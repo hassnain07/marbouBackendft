@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: marbou
       POSTGRES_DB: marbou
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - dbdata:/var/lib/postgresql/data
       - ./scripts/init-extensions.sql:/docker-entrypoint-initdb.d/10-extensions.sql:ro
@@ -51,7 +51,7 @@ services:
       - "4000:4000"
     volumes:
       - uploads:/app/storage
-    command: sh -c "npx prisma migrate deploy && node dist/server.js"
+    command: sh -c "node_modules/.bin/prisma migrate deploy && node dist/server.js"
 
 volumes:
   dbdata:

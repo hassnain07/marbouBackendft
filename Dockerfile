@@ -1,7 +1,6 @@
 # ── MARBOU API image (multi-stage, non-root) ─────────────────────────────────
 FROM node:22-slim AS builder
 WORKDIR /app
-ENV PRISMA_ENGINES_MIRROR=https://binaries.prisma.sh
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 RUN npm ci
@@ -13,11 +12,14 @@ RUN npx prisma generate && npm run build
 FROM node:22-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+# prisma is a production dependency (migrate deploy runs at container start),
+# and the generated client is copied from the builder — no second generate here.
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev && npx prisma generate
-COPY --from=builder /app/dist ./dist
+RUN npm ci --omit=dev
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder /app/dist ./dist
 RUN useradd --system --uid 1001 marbou && chown -R marbou:marbou /app
 USER marbou
 EXPOSE 4000
